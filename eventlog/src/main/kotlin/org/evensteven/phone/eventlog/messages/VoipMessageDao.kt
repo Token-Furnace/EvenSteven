@@ -131,6 +131,9 @@ interface VoipMessageDao {
     @Query("UPDATE voip_messages SET status = :status, error_detail = :errorDetail WHERE id = :id")
     fun updateStatus(id: String, status: String, errorDetail: String)
 
+    @Query("UPDATE voip_messages SET status = 'SENDING', error_detail = :count WHERE id = :id AND status IN ('QUEUED', 'SENDING')")
+    fun markPieceSending(id: String, count: String): Int
+
     @Query("DELETE FROM voip_messages WHERE id = :id")
     fun deleteById(id: String)
 

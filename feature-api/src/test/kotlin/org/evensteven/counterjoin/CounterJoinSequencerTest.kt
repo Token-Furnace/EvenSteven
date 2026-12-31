@@ -259,11 +259,10 @@ class CounterJoinSequencerTest {
             step,
         )
         assertEquals(1 to 3, sequencer.stoppedKOfM())
-        // No verbatim resend: single-piece retry is refused, only a whole-message
-        // user retry can send again.
+        // The unanswered piece may have arrived. Neither retry is safe.
         assertEquals(CounterJoinSequencer.Step.Idle, sequencer.singlePieceRetryRequest(2))
         assertEquals(
-            CounterJoinSequencer.Step.SendNext(pieceIndex = 1, delayMs = 0),
+            CounterJoinSequencer.Step.Idle,
             sequencer.retryWholeMessage(),
         )
     }
@@ -365,8 +364,7 @@ class CounterJoinSequencerTest {
         sequencer.begin(listOf("a", "b"))
         sequencer.pieceDispatched(1, "m1")
         sequencer.onStatus("m1", CjStatus.UNKNOWN, "")
-        // After the stop no method other than the user-initiated whole-message
-        // retry produces a SendNext (no automatic retry, timers only spacing).
+        // After an unanswered piece neither a timer nor a retry sends again.
         assertEquals(CounterJoinSequencer.Step.Idle, sequencer.onStatus("m1", CjStatus.SENT, ""))
         assertEquals(CounterJoinSequencer.Step.Idle, sequencer.unansweredTimeout("m1"))
         assertEquals(CounterJoinSequencer.Step.Idle, sequencer.spacingElapsed())
@@ -374,7 +372,7 @@ class CounterJoinSequencerTest {
         assertEquals(CounterJoinSequencer.Step.Idle, sequencer.pieceDispatched(2, "m9"))
         assertEquals(0 to 2, sequencer.stoppedKOfM())
         assertEquals(
-            CounterJoinSequencer.Step.SendNext(pieceIndex = 1, delayMs = 0),
+            CounterJoinSequencer.Step.Idle,
             sequencer.retryWholeMessage(),
         )
     }

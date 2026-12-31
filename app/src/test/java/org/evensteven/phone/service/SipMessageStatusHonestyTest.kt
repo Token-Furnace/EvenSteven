@@ -152,18 +152,17 @@ class SipMessageStatusHonestyTest {
                 SipMessageOutcomePolicy.afterRestart("plain", status, "detail"),
             )
         }
-        val pieces = SipMessageOutcomePolicy.PIECES_ROW_PREFIX + "x"
+        val pieces = SipMessageOutcomePolicy.TRACKED_PIECES_ROW_PREFIX + "x"
         assertEquals(
             "last piece handed over, no answer seen: not confirmed",
             VoipMessageStatus.UNKNOWN,
             SipMessageOutcomePolicy.afterRestart(pieces, VoipMessageStatus.SENDING, "4 of 5 sent")?.status,
         )
-        // CounterJoinSender reports SENDING before the last piece leaves, so
-        // QUEUED proves that the text did not leave completely (#747).
+        // A newly tracked row is QUEUED only before its first handoff.
         assertEquals(
             "pieces that never left: failed, with the count shown",
-            SipMessageOutcomePolicy.Update(VoipMessageStatus.FAILED, "2 of 5 sent"),
-            SipMessageOutcomePolicy.afterRestart(pieces, VoipMessageStatus.QUEUED, "2 of 5 sent"),
+            SipMessageOutcomePolicy.Update(VoipMessageStatus.FAILED, "0 of 5 sent"),
+            SipMessageOutcomePolicy.afterRestart(pieces, VoipMessageStatus.QUEUED, "0 of 5 sent"),
         )
     }
 }

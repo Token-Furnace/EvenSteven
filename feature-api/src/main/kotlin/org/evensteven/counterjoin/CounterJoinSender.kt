@@ -13,8 +13,8 @@ sealed interface CounterJoinProgress {
     val kSent: Int
     val m: Int
 
-    /** Still going. [lastPieceLeaving] is reported BEFORE the last piece is handed to the engine. */
-    data class InProgress(override val kSent: Int, override val m: Int, val lastPieceLeaving: Boolean) :
+    /** Persisted before every engine handoff and after each accepted non-final piece. */
+    data class InProgress(override val kSent: Int, override val m: Int) :
         CounterJoinProgress
 
     data class Sent(override val m: Int) : CounterJoinProgress {
@@ -29,7 +29,7 @@ sealed interface CounterJoinProgress {
         val detail: String,
     ) : CounterJoinProgress
 
-    /** Every piece left, the last one has no answer: the text may be complete. Never resend it. */
+    /** A dispatched piece has no answer. Resending the text could duplicate it. */
     data class NotConfirmed(override val kSent: Int, override val m: Int) : CounterJoinProgress
 }
 
@@ -53,7 +53,8 @@ class CounterJoinSender(
     private val schedule: (delayMs: Long, action: () -> Unit) -> Unit,
     /** Hands one piece to the engine; its message id, or null when refused. */
     private val sendPiece: (CounterJoinRequest, String) -> String?,
-    private val report: (rowId: String, CounterJoinProgress) -> Unit,
+    /** InProgress returns true only after the handoff marker is durable. */
+    private val report: (rowId: String, CounterJoinProgress) -> Boolean,
     /** A verdict held during a dispatch that turned out not to be for one of our pieces. */
     private val unclaimedStatus: (messageId: String, CjStatus, detail: String) -> Unit,
 ) {
@@ -107,7 +108,15 @@ class CounterJoinSender(
             stopped(run, run.sequencer.pacerRefused(kSent), "", null)
             return
         }
-        if (piece == m) report(run.request.rowId, CounterJoinProgress.InProgress(kSent, m, lastPieceLeaving = true))
+        if (!report(run.request.rowId, CounterJoinProgress.InProgress(kSent, m))) {
+            val progress = if (kSent == 0) {
+                CounterJoinProgress.Failed(0, m, CounterJoinSequencer.StopReason.StoreUnavailable, "")
+            } else {
+                CounterJoinProgress.NotConfirmed(kSent, m)
+            }
+            finish(run, progress)
+            return
+        }
         synchronized(lock) { dispatching++ }
         var id: String? = null
         var thrown: Exception? = null
@@ -164,10 +173,10 @@ class CounterJoinSender(
         if (lateForLast) {
             report(
                 run.request.rowId,
-                if (status == CjStatus.FAILED) {
-                    CounterJoinProgress.Failed(m - 1, m, CounterJoinSequencer.StopReason.PieceFailed, detail)
-                } else {
-                    CounterJoinProgress.Sent(m)
+                when (status) {
+                    CjStatus.FAILED -> CounterJoinProgress.Failed(m - 1, m, CounterJoinSequencer.StopReason.PieceFailed, detail)
+                    CjStatus.REJECTED -> CounterJoinProgress.Failed(m - 1, m, CounterJoinSequencer.StopReason.PieceRejected, detail)
+                    else -> CounterJoinProgress.Sent(m)
                 },
             )
             return
@@ -175,7 +184,7 @@ class CounterJoinSender(
         val wasComplete = run.sequencer.isComplete()
         when (val step = run.sequencer.onStatus(messageId, status, detail)) {
             is CounterJoinSequencer.Step.SendNext -> {
-                report(run.request.rowId, CounterJoinProgress.InProgress(step.pieceIndex - 1, m, false))
+                report(run.request.rowId, CounterJoinProgress.InProgress(step.pieceIndex - 1, m))
                 releaseNext(run, step.delayMs)
             }
             is CounterJoinSequencer.Step.Stopped -> stopped(run, step, detail, messageId)
@@ -197,9 +206,10 @@ class CounterJoinSender(
 
     private fun stopped(run: Run, step: CounterJoinSequencer.Step, detail: String, messageId: String?) {
         if (step !is CounterJoinSequencer.Step.Stopped) return
-        val lastUnanswered = step.reason == CounterJoinSequencer.StopReason.Unanswered && step.kSent == step.m - 1
-        if (lastUnanswered) {
-            synchronized(lock) { run.notConfirmedLastId = messageId }
+        if (step.reason == CounterJoinSequencer.StopReason.Unanswered) {
+            if (step.kSent == step.m - 1) {
+                synchronized(lock) { run.notConfirmedLastId = messageId }
+            }
             finish(run, CounterJoinProgress.NotConfirmed(step.kSent, step.m))
         } else {
             finish(run, CounterJoinProgress.Failed(step.kSent, step.m, step.reason, detail))
@@ -219,7 +229,8 @@ class CounterJoinSender(
     }
 
     private val CjStatus.isFinal: Boolean
-        get() = this == CjStatus.SENT || this == CjStatus.DELIVERED || this == CjStatus.FAILED || this == CjStatus.UNKNOWN
+        get() = this == CjStatus.SENT || this == CjStatus.DELIVERED || this == CjStatus.FAILED ||
+            this == CjStatus.REJECTED || this == CjStatus.UNKNOWN
 
     private companion object {
         const val MAX_KNOWN_PIECES = 512

@@ -884,17 +884,8 @@ class LinphoneEngine(
                     ChatMessage.State.NotDelivered -> {
                         val err = message.errorInfo
                         val code = err?.protocolCode ?: 0
-                        val phrase = err?.phrase.orEmpty()
-                        val detail = buildString {
-                            if (code > 0) append("SIP $code ")
-                            append(phrase)
-                        }.trim()
+                        val (status, detail) = undeliveredMessage(code, err?.reason?.name, err?.phrase.orEmpty())
                         log("SIP MESSAGE failed: SIP $code")
-                        // The provider refused the message and said so: REJECTED with its
-                        // own words, byte for byte. Without a SIP answer there is nothing
-                        // provider-attributed: keep the plain FAILED outcome and never invent
-                        // provider words ("Delivery failed" was an invention).
-                        val status = if (code > 0) VoipMessageStatus.REJECTED else VoipMessageStatus.FAILED
                         listener.onSipMessageStateChanged(trackedId, status, detail)
                         if (code <= 0 || code == 408) {
                             // Issue #755 acceptance 2: a failed write/transaction
@@ -918,7 +909,12 @@ class LinphoneEngine(
                         // #1449: a refused send is never reflected back; forget exactly
                         // its ledger entry so a later arrival with the same body from
                         // another in-flight send keeps its own protection.
-                        outgoingLedgerRefs.remove(trackedId)?.let(::dropExactLedger)
+                        if (status == VoipMessageStatus.UNKNOWN) {
+                            // The message may still be reflected. Keep its bounded ledger entry.
+                            outgoingLedgerRefs.remove(trackedId)
+                        } else {
+                            outgoingLedgerRefs.remove(trackedId)?.let(::dropExactLedger)
+                        }
                     }
                     else -> Unit
                 }
@@ -6260,3 +6256,16 @@ internal fun secretFingerprint(secret: String): String {
 }
 
 private const val HEX_DIGITS = "0123456789abcdef"
+
+internal data class UndeliveredMessage(val status: VoipMessageStatus, val detail: String)
+
+internal fun undeliveredMessage(code: Int, reason: String?, phrase: String): UndeliveredMessage {
+    // RFC 3261 §8.1.3.1: "When a timeout error is received from the transaction layer,
+    // it MUST be treated as if a 408 (Request Timeout) status code has been received."
+    return when {
+        code == 408 -> UndeliveredMessage(VoipMessageStatus.UNKNOWN, "")
+        code > 0 -> UndeliveredMessage(VoipMessageStatus.REJECTED, "SIP $code $phrase".trimEnd())
+        reason == "NoResponse" || reason == "NotAnswered" -> UndeliveredMessage(VoipMessageStatus.UNKNOWN, "")
+        else -> UndeliveredMessage(VoipMessageStatus.FAILED, phrase.trim())
+    }
+}

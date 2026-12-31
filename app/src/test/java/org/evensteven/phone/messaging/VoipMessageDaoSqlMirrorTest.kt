@@ -1,5 +1,15 @@
 package org.evensteven.phone.messaging
 
+import org.evensteven.counterjoin.CjStatus
+import org.evensteven.counterjoin.CounterJoinPacer
+import org.evensteven.counterjoin.CounterJoinProgress
+import org.evensteven.counterjoin.CounterJoinRequest
+import org.evensteven.counterjoin.CounterJoinSender
+import org.evensteven.phone.model.VoipMessage
+import org.evensteven.phone.model.VoipMessageDirection
+import org.evensteven.phone.ui.messages.MessageStatusKind
+import org.evensteven.phone.ui.messages.toMessageItemUi
+import org.evensteven.phone.model.VoipMessageStatus
 import java.sql.Connection
 import java.sql.DriverManager
 import org.junit.After
@@ -119,6 +129,53 @@ class VoipMessageDaoSqlMirrorTest {
     }
 
     private fun ids(rows: List<List<Any?>>): List<String> = rows.map { it[0] as String }
+
+    @Test
+    fun restartWhileSecondOfThreePiecesIsAwaitingAnAnswer() {
+        val id = SipMessageOutcomePolicy.TRACKED_PIECES_ROW_PREFIX + "one"
+        val queued = SipMessageOutcomePolicy.TRACKED_PIECES_ROW_PREFIX + "two"
+        for (row in listOf(id, queued)) insert(row, "thread", 1, status = "QUEUED", direction = "OUTGOING")
+        var now = 0L
+        val timers = mutableListOf<Pair<Long, () -> Unit>>()
+        val events = mutableListOf<String>()
+        val sender = CounterJoinSender(
+            clockMs = { now }, pacer = CounterJoinPacer({ now }), confirmTimeoutMs = 90_000,
+            schedule = { delay, fn -> timers += delay to fn },
+            sendPiece = { _, body -> events += "send $body"; body },
+            report = { row, progress ->
+                check(progress is CounterJoinProgress.InProgress)
+                events += "persist ${progress.kSent}"
+                update(bind(sqlOf("markPieceSending"), mapOf(
+                    "id" to "'$row'", "count" to "'${progress.kSent} of ${progress.m} sent'",
+                ))) == 1
+            },
+            unclaimedStatus = { _, _, _ -> error("unexpected callback") },
+        )
+        val request = CounterJoinRequest(id, "account", "peer", "peer")
+        sender.start(request, listOf("first", "second", "third"))
+        sender.start(request.copy(rowId = queued), listOf("queued-first", "queued-second"))
+        sender.onStatus("first", CjStatus.SENT, "")
+        now = 5000
+        timers.single { it.first == now }.second()
+        assertEquals(listOf("persist 0", "send first", "persist 1", "persist 1", "send second"), events)
+
+        // Process death loses every engine callback and pending timer. Only SQLite survives.
+        timers.clear()
+        fun recover(rowId: String): SipMessageOutcomePolicy.Update? {
+            val row = execute("SELECT status, error_detail FROM voip_messages WHERE id='$rowId'").single()
+            return SipMessageOutcomePolicy.afterRestart(rowId, VoipMessageStatus.valueOf(row[0] as String), row[1] as String)
+        }
+        val recovered = requireNotNull(recover(id))
+        assertEquals(SipMessageOutcomePolicy.Update(VoipMessageStatus.UNKNOWN, "1 of 3 sent"), recovered)
+        val bubble = VoipMessage(
+            id, "thread", "account", "peer", "Peer", "original text",
+            VoipMessageDirection.OUTGOING, recovered.status, errorDetail = recovered.errorDetail,
+        ).toMessageItemUi(id)
+        assertEquals(MessageStatusKind.UNKNOWN, bubble.status)
+        assertFalse(bubble.canRetry)
+        assertEquals(VoipMessageStatus.FAILED, recover(queued)?.status)
+        assertEquals(listOf("send first", "send second"), events.filter { it.startsWith("send ") })
+    }
 
     @Test
     fun perThreadReadKeepsNewestLimitThenReverses() {
