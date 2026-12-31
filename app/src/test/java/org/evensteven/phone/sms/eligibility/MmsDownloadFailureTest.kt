@@ -115,12 +115,7 @@ class MmsDownloadFailureTest {
 
     @Test
     fun rePushDedupeClausePresent() {
-        // The re-push dedupe clause extended with OR branch for permanently-unavailable rows.
-        // The source stores the OR-branch clause: m_type=130 AND (ct_l=? OR (m_type=130 AND RESPONSE_STATUS=-2)),
-        // where -2 = MmsRules.DOWNLOAD_PERMANENTLY_UNAVAILABLE_RESP.
-        // Verify the OR branch is present in the full source (pin matches source file bytes).
-        val clause = "m_type=130 AND RESPONSE_STATUS=\${MmsRules.DOWNLOAD_PERMANENTLY_UNAVAILABLE_RESP}"
-        assertTrue("re-push dedupe clause contains OR branch for permanent unavailable",
-            live.contains(clause))
+        // The clause itself runs in KnownAnnouncementSqlTest.
+        assertTrue(live.contains("MmsRules.KNOWN_ANNOUNCEMENT"))
     }
 }

@@ -313,14 +313,12 @@ internal object MmsLive {
             return
         }
         val row = synchronized(rowLock) {
-            // Same transaction AND same place: a reused id with a new location is a new message.
-            // Plus (main #1098 finding 3c): same content location on the arriving SIM already
-            // carries the message - a re-announcement under a new transaction id at the same
-            // place on the same SIM is the same message. Scoped to the arriving subscription.
+            // Same place on the same SIM is the same message, also under a new
+            // transaction id; a reused id with a new place is a new message.
             val known = c.contentResolver.query(
                 MMS, arrayOf("_id"),
-                "m_type IN (130,132) AND ((tr_id=? AND (ct_l=? OR (m_type=130 AND RESPONSE_STATUS=${MmsRules.DOWNLOAD_PERMANENTLY_UNAVAILABLE_RESP}))) OR (sub_id=? AND ct_l=?))",
-                arrayOf(n.transactionId, n.location, sub.toString(), n.location), null
+                MmsRules.KNOWN_ANNOUNCEMENT,
+                arrayOf(sub.toString(), n.location), null
             )?.use { it.count } ?: 0
             log("PUSH category=notice sub=$sub from=${n.from != null} known=$known")
             if (known > 0) {
@@ -328,7 +326,7 @@ internal object MmsLive {
                 null
             } else store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 130, n.transactionId, n.location, n.from ?: MmsRules.UNKNOWN_SENDER, emptyList(), emptyList(), screening = MmsScreening.forSender(c, sub, n.from))
         }
-        if (row == null) { retryKnown(c, n.transactionId); return }
+        if (row == null) { retryKnown(c, sub, n.location); return }
         fetch(c, sub, n.location, row)
     }
 
@@ -479,9 +477,9 @@ internal object MmsLive {
 
 
 
-    private fun retryKnown(c: Context, tid: String) {
+    private fun retryKnown(c: Context, sub: Int, location: String) {
         runCatching {
-            c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "ct_l", "m_type", Telephony.BaseMmsColumns.RESPONSE_STATUS), "tr_id=? AND m_type=130", arrayOf(tid), null)?.use { q ->
+            c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "ct_l", "m_type", Telephony.BaseMmsColumns.RESPONSE_STATUS), "m_type=130 AND ${MmsRules.KNOWN_ANNOUNCEMENT}", arrayOf(sub.toString(), location), null)?.use { q ->
                 while (q.moveToNext()) {
                     val respSt = if (q.isNull(4)) null else q.getInt(4)
                     // Permanent carrier-unavailable (#1394): do not auto-retry.
