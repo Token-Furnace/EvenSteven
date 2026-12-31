@@ -107,6 +107,99 @@ class CallQualityTrackerTest {
         assertEquals(QualityGrade.POOR, summary.theyHear)
     }
 
+    /** Seconds of a call whose far end reports every [every] s. [reports] false = none arrives any more. */
+    private var reportAge: Long? = null
+    private fun talk(
+        seconds: Int, every: Int = 5, reports: Boolean = true, muted: Boolean = false, receiving: Boolean = true,
+        onEach: () -> Unit = {},
+    ) = repeat(seconds) { i ->
+        reportAge = if (reports && i % every == every - 1) 0L else reportAge?.plus(1_000)
+        second(reportAgeMs = reportAge, muted = muted, receiving = receiving)
+        onEach()
+    }
+
+    private fun assertNoWarning() = assertEquals(emptyList<CallProblem>(), tracker.live())
+
+    @Test
+    fun `all our sound lost is shown within 20 seconds and goes away when it is back`() {
+        talk(60, onEach = ::assertNoWarning)
+        // Measured on 30 December 2026: 41 s without one packet reaching the far end, and no warning.
+        talk(14, reports = false, onEach = ::assertNoWarning)
+        talk(5, reports = false)
+        assertEquals(listOf(CallProblem.LOSS_SENDING), tracker.live())
+        assertEquals(QualityGrade.POOR, summary.theyHear)
+        assertEquals(QualityGrade.GOOD, summary.youHear)
+        talk(5)
+        assertNoWarning()
+        assertEquals(listOf(CallProblem.LOSS_SENDING), summary.problems)
+        talk(20, onEach = ::assertNoWarning)
+        talk(16, reports = false)
+        assertEquals("a second loss is found as fast", listOf(CallProblem.LOSS_SENDING), tracker.live())
+    }
+
+    @Test
+    fun `a normal call never warns, also with reports every second or slow ones`() {
+        for (every in listOf(1, 3, 5, 8)) talk(120, every, onEach = ::assertNoWarning)
+        assertEquals(emptyList<CallProblem>(), summary.problems)
+    }
+
+    @Test
+    fun `two lost reports in a row are no lost sound`() {
+        talk(30)
+        repeat(5) { talk(9, reports = false, onEach = ::assertNoWarning); talk(5, onEach = ::assertNoWarning) }
+    }
+
+    @Test
+    fun `a long hold is no lost sound`() {
+        talk(33)
+        // Nothing is sampled on hold, so the first age afterwards is old.
+        reportAge = 600_000
+        talk(4, reports = false, onEach = ::assertNoWarning)
+        talk(30, onEach = ::assertNoWarning)
+    }
+
+    @Test
+    fun `muted is no lost sound, and unmuting starts a new wait`() {
+        talk(30)
+        talk(60, reports = false, muted = true, onEach = ::assertNoWarning)
+        talk(14, reports = false, onEach = ::assertNoWarning)
+        talk(1, reports = false)
+        assertEquals(listOf(CallProblem.LOSS_SENDING), tracker.live())
+    }
+
+    @Test
+    fun `a silent far end is only one-way sound`() {
+        talk(30)
+        talk(60, reports = false, receiving = false)
+        assertEquals(listOf(CallProblem.NO_SOUND_RECEIVED), tracker.live())
+        // Its sound is back before its next report.
+        talk(5, onEach = ::assertNoWarning)
+        assertEquals(listOf(CallProblem.NO_SOUND_RECEIVED), summary.problems)
+    }
+
+    @Test
+    fun `a far end that never reports is not judged`() {
+        talk(300, reports = false, onEach = ::assertNoWarning)
+        assertEquals(QualityGrade.UNKNOWN, summary.theyHear)
+    }
+
+    @Test
+    fun `identical repeated reports are no lost sound`() {
+        // The engine sees a change once or twice at the start and never again.
+        talk(10)
+        talk(300, reports = false, onEach = ::assertNoWarning)
+        assertEquals(emptyList<CallProblem>(), summary.problems)
+    }
+
+    @Test
+    fun `reports that often repeat themselves lengthen the wait`() {
+        talk(10)
+        talk(60, every = 12, onEach = ::assertNoWarning)
+        talk(20, reports = false, onEach = ::assertNoWarning)
+        talk(6, reports = false)
+        assertEquals(listOf(CallProblem.LOSS_SENDING), tracker.live())
+    }
+
     @Test
     fun `no packets for five seconds is one-way sound`() {
         repeat(5) { second() }
