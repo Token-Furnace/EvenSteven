@@ -2460,7 +2460,7 @@ class CellularCallManager(
  * that a failed capture/lookup is fail-open (no suppression, no throw). Production behavior unchanged.
  *
  * The [resolveIdentity] closure runs on [executor] (same as production) and must perform only the
- * contacts/identity lookup (LookupBudget wrapping is applied here, matching the production arm).
+ * contacts/identity lookup (the time limit is applied here, matching the production arm).
  */
 internal fun scheduleSimScamCheckLookup(
     id: String,
@@ -2494,9 +2494,7 @@ internal fun scheduleSimScamCheckLookup(
             captureGenerations[id] = sccNumber to nextCaptureToken()
             java.util.concurrent.CompletableFuture.supplyAsync(
                 {
-                    org.evensteven.phone.screening.LookupBudget().within(
-                        org.evensteven.phone.screening.CallerIdentity.LookupError
-                    ) {
+                    ScamCallCheckLookups.contactsBeforeLookup("first", ScamCallCheckLookups.CONTACTS_FIRST_MS) {
                         resolveIdentity(homeCountry)
                     }
                 },

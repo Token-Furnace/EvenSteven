@@ -8693,11 +8693,12 @@ internal fun armSipScamCheckLookup(
         val captureToken = gens.compute(callKey) { _, _ -> sipSccCaptureTokenSeq.incrementAndGet() } ?: -1L
         val future = CompletableFuture.supplyAsync(
             {
-                val lookups = LookupBudget()
                 val sipCall = SipCaller.incomingCall(
                     address = number,
                     displayName = name,
-                    identityOf = { lookups.within(CallerIdentity.LookupError) { resolveIdentity(it) } },
+                    identityOf = {
+                        ScamCallCheckLookups.contactsBeforeLookup("first", ScamCallCheckLookups.CONTACTS_FIRST_MS) { resolveIdentity(it) }
+                    },
                     homeCountry = capturedHome,
                     afterEmergencyCall = capturedAfterEmergency,
                 ).copy(spamLists = spamListRules)

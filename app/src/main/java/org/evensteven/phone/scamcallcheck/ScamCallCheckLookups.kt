@@ -440,6 +440,27 @@ object ScamCallCheckLookups {
     }
 
     /**
+     * The contacts answer an online lookup needs. The call already rings and
+     * nothing waits for this, so it may take longer than the 500 ms of call
+     * screening: right after a cold start the contacts provider is slower than
+     * that. No answer in time stays an error, and nothing is sent then.
+     */
+    internal fun contactsBeforeLookup(stage: String, limitMs: Long, resolve: () -> CallerIdentity): CallerIdentity {
+        val from = System.nanoTime()
+        val identity = LookupBudget(limitMs).within(CallerIdentity.LookupError, resolve)
+        val ms = (System.nanoTime() - from) / 1_000_000
+        // Category and time only: never a number or a name.
+        val outcome = if (identity == CallerIdentity.LookupError) "not_sent_contacts_not_checked" else identity.javaClass.simpleName
+        try { Log.i("ScamCallCheck", "contacts stage=$stage result=$outcome ms=$ms") } catch (t: Throwable) { }
+        return identity
+    }
+
+    internal const val CONTACTS_FIRST_MS = 5_000L
+
+    /** Must leave room for the answer within the engine's own 3 s limit, which includes this check. */
+    internal const val CONTACTS_BEFORE_SEND_MS = 2_000L
+
+    /**
      * [caller] with the contacts as they are now, so that somebody saved while the
      * lookup was queued is not sent. Runs on the transport's thread, never where
      * the call rings. No answer within the time limit counts as an error, and
@@ -452,7 +473,7 @@ object ScamCallCheckLookups {
         val number = caller.number
         if (resolveIdentity == null || number == null) return caller
         return caller.copy(
-            identity = LookupBudget().within(CallerIdentity.LookupError) { resolveIdentity(number) },
+            identity = contactsBeforeLookup("before_send", CONTACTS_BEFORE_SEND_MS) { resolveIdentity(number) },
         )
     }
 
