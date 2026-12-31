@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallOutcome
 import org.evensteven.phone.model.CallTransportType
@@ -107,6 +108,7 @@ class RecentsLabelVisibleTest {
                 RecentsCallCardSheet(
                     record = labeledRecord(),
                     contacts = emptyList(),
+                    availableLines = AvailableLinesSnapshot(emptyList(), emptyList()),
                     onCallBack = {},
                     onStar = {},
                     blocked = null,
@@ -144,6 +146,7 @@ class RecentsLabelVisibleTest {
                 RecentsCallCardSheet(
                     record = labeledRecord(), // stale: no label
                     contacts = emptyList(),
+                    availableLines = AvailableLinesSnapshot(emptyList(), emptyList()),
                     onCallBack = {},
                     onStar = {},
                     blocked = null,
@@ -173,6 +176,7 @@ class RecentsLabelVisibleTest {
                 RecentsCallCardSheet(
                     record = labeledRecord(), // stale: still "Workshop van"
                     contacts = emptyList(),
+                    availableLines = AvailableLinesSnapshot(emptyList(), emptyList()),
                     onCallBack = {},
                     onStar = {},
                     blocked = null,
@@ -202,6 +206,7 @@ class RecentsLabelVisibleTest {
                 RecentsCallCardSheet(
                     record = labeledRecord(), // stale: still "Workshop van"
                     contacts = emptyList(),
+                    availableLines = AvailableLinesSnapshot(emptyList(), emptyList()),
                     onCallBack = {},
                     onStar = {},
                     blocked = null,
@@ -235,6 +240,7 @@ class RecentsLabelVisibleTest {
                 RecentsCallCardSheet(
                     record = published,
                     contacts = emptyList(),
+                    availableLines = AvailableLinesSnapshot(emptyList(), emptyList()),
                     onCallBack = {},
                     onStar = {},
                     blocked = null,
@@ -274,6 +280,7 @@ class RecentsLabelVisibleTest {
                 RecentsCallCardSheet(
                     record = labeledRecord(),
                     contacts = emptyList(),
+                    availableLines = AvailableLinesSnapshot(emptyList(), emptyList()),
                     onCallBack = {},
                     onStar = {},
                     blocked = null,

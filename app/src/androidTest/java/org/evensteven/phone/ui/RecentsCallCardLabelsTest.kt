@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.platform.app.InstrumentationRegistry
 import org.evensteven.phone.R
+import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallOutcome
 import org.evensteven.phone.model.CallTransportType
@@ -60,6 +61,7 @@ class RecentsCallCardLabelsTest {
             RecentsCallCardSheet(
                 record = record(),
                 contacts = emptyList(),
+                availableLines = AvailableLinesSnapshot(emptyList(), emptyList()),
                 onCallBack = {},
                 onStar = {},
                 blocked = null,

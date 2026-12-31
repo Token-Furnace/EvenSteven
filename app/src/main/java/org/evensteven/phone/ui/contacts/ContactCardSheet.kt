@@ -88,9 +88,17 @@ import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.screening.CountryPhoneReader
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.registrationStateLabelRes
+import org.evensteven.phone.routing.EmergencyNumberDetector
 import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
+import org.evensteven.phone.ui.dialpad.LineAvailability
+import org.evensteven.phone.ui.dialpad.LineUnavailableCause
+import org.evensteven.phone.ui.isolateLtr
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -120,6 +128,7 @@ internal fun contactCardState(
 fun ContactCardSheet(
     contact: GroupedContact,
     lines: AvailableLinesSnapshot,
+    emergencyDetector: EmergencyNumberDetector,
     recentHistory: List<UnifiedCallRecord>,
     onCallDefault: (DeviceContact) -> Unit,
     onCallViaLine: (CallLineId, DeviceContact) -> Unit,
@@ -169,6 +178,9 @@ fun ContactCardSheet(
         contactCardState(primary, lines, recentHistory)
     }
     val editAction = remember(primary) { ContactActionMapping.editAction(primary) }
+
+    // #750: default call enablement/grey reason from the dialpad dual rule (live lines).
+    val defaultCall = ContactCardAvailability.defaultCall(primary.number, lines, emergencyDetector)
 
     // #834: a transcript is offered only for a SIP record with a persisted
     // local row that the repository reports as having transcript data.
@@ -309,7 +321,10 @@ fun ContactCardSheet(
                     label = stringResource(R.string.call),
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                    onClick = { onCallDefault(primary) }
+                    enabled = defaultCall.enabled,
+                    reason = contactLineReason(defaultCall.reason),
+                    onClick = { onCallDefault(primary) },
+                    testTag = "contact_card_action_call"
                 )
                 ContactActionCircle(
                     icon = Icons.AutoMirrored.Rounded.Message,
@@ -320,12 +335,14 @@ fun ContactCardSheet(
                             val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(sms.number)}"))
                             context.startActivity(smsIntent)
                         }
-                    }
+                    },
+                    testTag = "contact_card_action_message"
                 )
                 ContactActionCircle(
                     icon = Icons.Rounded.Dialpad,
                     label = stringResource(R.string.dialpad_desc),
-                    onClick = { onOpenInDialpad(primary) }
+                    onClick = { onOpenInDialpad(primary) },
+                    testTag = "contact_card_action_dialpad"
                 )
                 ContactActionCircle(
                     icon = Icons.Rounded.ContentCopy,
@@ -337,7 +354,8 @@ fun ContactCardSheet(
                         val copied = context.getString(R.string.contact_number_copied)
                         Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
                         eventsSink.text(kind = "toast", text = copied)
-                    }
+                    },
+                    testTag = "contact_card_action_copy"
                 )
                 ContactActionCircle(
                     icon = Icons.Rounded.StarBorder,
@@ -347,13 +365,18 @@ fun ContactCardSheet(
                         val added = context.getString(R.string.add_to_favorites)
                         Toast.makeText(context, added, Toast.LENGTH_SHORT).show()
                         eventsSink.text(kind = "toast", text = added)
-                    }
+                    },
+                    testTag = "contact_card_action_favorite"
                 )
             }
 
             // #1382 grouped card step 1: one row per number, call/text per
             // chosen DeviceContact reusing the card's existing action patterns.
             contact.numbers.forEachIndexed { index, number ->
+                // #750: the dialpad default-call rule greys this number's call
+                // button before the tap (offline SIP / no-service SIM included).
+                val numberCall = ContactCardAvailability.defaultCall(number.number, lines, emergencyDetector)
+                val numberReason = contactLineReason(numberCall.reason)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -369,15 +392,37 @@ fun ContactCardSheet(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (!numberCall.enabled && numberReason != null) {
+                            Text(
+                                text = numberReason,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.semantics(mergeDescendants = true) {
+                                    contentDescription = numberReason
+                                    liveRegion = LiveRegionMode.Polite
+                                }
+                            )
+                        }
                     }
                     IconButton(
+                        enabled = numberCall.enabled,
                         onClick = { onCallDefault(number) },
                         modifier = Modifier.testTag("contact_card_number_call_$index")
                     ) {
                         Icon(
                             Icons.Rounded.Call,
-                            contentDescription = stringResource(R.string.call),
-                            tint = MaterialTheme.colorScheme.primary
+                            contentDescription = if (numberCall.enabled) {
+                                stringResource(R.string.call)
+                            } else {
+                                numberReason ?: stringResource(R.string.call)
+                            },
+                            tint = if (numberCall.enabled) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
                         )
                     }
                     IconButton(
@@ -434,15 +479,27 @@ fun ContactCardSheet(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    uiState.lineOptions.filter { it.kind == ContactLineKind.SIM }.forEach { sim ->
+                    uiState.lineOptions.filter { it.kind == ContactLineKind.SIM }.forEachIndexed { simIndex, sim ->
+                        // #750: a line that cannot place a call is grey with a short
+                        // reason; a tap starts no call and opens no dialog.
+                        val lineAvailability = ContactCardAvailability.line(lines, sim.lineId)
+                        val lineEnabled = lineAvailability.enabled
+                        val lineReason = contactLineReason(lineAvailability)
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            color = if (lineEnabled) {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .clickable { onCallViaLine(sim.lineId, primary) }
-                                .testTag("contact_card_sim_line")
+                                .testTag("contact_card_sim_line_$simIndex")
+                                .clickable(
+                                    enabled = lineEnabled,
+                                    onClick = { if (lineEnabled) onCallViaLine(sim.lineId, primary) }
+                                )
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -451,7 +508,11 @@ fun ContactCardSheet(
                                 Icon(
                                     Icons.Rounded.SimCard,
                                     contentDescription = null,
-                                    tint = Color(0xFF1E8E3E),
+                                    tint = if (lineEnabled) {
+                                        Color(0xFF1E8E3E)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(Modifier.width(12.dp))
@@ -460,6 +521,11 @@ fun ContactCardSheet(
                                         text = sim.title,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Medium,
+                                        color = if (lineEnabled) {
+                                            MaterialTheme.colorScheme.onSurface
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -470,34 +536,66 @@ fun ContactCardSheet(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
+                                    if (!lineEnabled) {
+                                        Text(
+                                            text = lineReason
+                                                ?: stringResource(R.string.dialpad_sim_absent, sim.title),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.semantics(mergeDescendants = true) {
+                                                liveRegion = LiveRegionMode.Polite
+                                            }
+                                        )
+                                    }
                                 }
                                 Icon(
                                     Icons.Rounded.Call,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = if (lineEnabled) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
                     }
 
-                    uiState.lineOptions.filter { it.kind == ContactLineKind.SIP }.forEach { sip ->
-                        val dotColor = when (sip.registrationState) {
-                            RegistrationState.REGISTERED -> Color(0xFF34A853)
-                            RegistrationState.REGISTERING -> Color(0xFFFBBC04)
-                            RegistrationState.ERROR -> MaterialTheme.colorScheme.error
-                            RegistrationState.UNREGISTERED -> MaterialTheme.colorScheme.outline
-                            null -> MaterialTheme.colorScheme.outline
+                    uiState.lineOptions.filter { it.kind == ContactLineKind.SIP }.forEachIndexed { sipIndex, sip ->
+                        // #750: same grey/reason rule as the SIM rows and the dialpad.
+                        val sipAvailability = ContactCardAvailability.line(lines, sip.lineId)
+                        val sipEnabled = sipAvailability.enabled
+                        val sipReason = contactLineReason(sipAvailability)
+                        val dotColor = if (sipEnabled) {
+                            when (sip.registrationState) {
+                                RegistrationState.REGISTERED -> Color(0xFF34A853)
+                                RegistrationState.REGISTERING -> Color(0xFFFBBC04)
+                                RegistrationState.ERROR -> MaterialTheme.colorScheme.error
+                                RegistrationState.UNREGISTERED -> MaterialTheme.colorScheme.outline
+                                null -> MaterialTheme.colorScheme.outline
+                            }
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
                         }
                         val registrationLabel = sip.registrationState?.let { stringResource(registrationStateLabelRes(it.labelKey)) }
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            color = if (sipEnabled) {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .clickable { onCallViaLine(sip.lineId, primary) }
-                                .testTag("contact_card_sip_line")
+                                .testTag("contact_card_sip_line_$sipIndex")
+                                .clickable(
+                                    enabled = sipEnabled,
+                                    onClick = { if (sipEnabled) onCallViaLine(sip.lineId, primary) }
+                                )
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -506,7 +604,11 @@ fun ContactCardSheet(
                                 Icon(
                                     Icons.Rounded.AlternateEmail,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = if (sipEnabled) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(Modifier.width(12.dp))
@@ -515,6 +617,11 @@ fun ContactCardSheet(
                                         text = sip.title,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Medium,
+                                        color = if (sipEnabled) {
+                                            MaterialTheme.colorScheme.onSurface
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -525,6 +632,19 @@ fun ContactCardSheet(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    if (!sipEnabled) {
+                                        Text(
+                                            text = sipReason
+                                                ?: stringResource(R.string.dialpad_sim_absent, sip.title),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.semantics(mergeDescendants = true) {
+                                                liveRegion = LiveRegionMode.Polite
+                                            }
+                                        )
+                                    }
                                 }
                                 Box(
                                     modifier = Modifier
@@ -536,7 +656,11 @@ fun ContactCardSheet(
                                 Icon(
                                     Icons.Rounded.Call,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = if (sipEnabled) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -703,28 +827,64 @@ fun ContactCardSheet(
     }
 }
 
+/**
+ * #750: formats a line availability with the exact dialpad templates
+ * (DialpadSheet reasonText mapping), so the card's short reason matches the
+ * dialpad wording for the same line/cause. Returns null when enabled or absent.
+ */
+@Composable
+private fun contactLineReason(availability: LineAvailability?): String? {
+    if (availability == null || availability.enabled) return null
+    val rawLabel = availability.label.ifBlank {
+        when (availability.cause) {
+            LineUnavailableCause.SIM_NO_SERVICE,
+            LineUnavailableCause.SIM_AIRPLANE_MODE,
+            LineUnavailableCause.SIM_ABSENT -> stringResource(R.string.sim_badge)
+            else -> stringResource(R.string.sip_badge)
+        }
+    }
+    val template = when (availability.cause) {
+        LineUnavailableCause.SIP_NOT_REGISTERED -> R.string.dialpad_line_offline
+        LineUnavailableCause.SIM_NO_SERVICE -> R.string.dialpad_sim_no_service
+        LineUnavailableCause.SIM_AIRPLANE_MODE -> R.string.dialpad_sim_airplane
+        LineUnavailableCause.SIM_ABSENT -> R.string.dialpad_sim_absent
+        null -> R.string.dialpad_line_offline
+    }
+    return stringResource(template, isolateLtr(rawLabel.ifBlank { stringResource(R.string.select_line) }))
+}
+
 @Composable
 private fun ContactActionCircle(
     icon: ImageVector,
     label: String,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
-    onClick: () -> Unit
+    enabled: Boolean = true,
+    reason: String? = null,
+    onClick: () -> Unit,
+    testTag: String? = null
 ) {
+    val grey = !enabled
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.width(62.dp)
     ) {
         Surface(
             shape = CircleShape,
-            color = containerColor,
+            color = if (grey) MaterialTheme.colorScheme.surfaceContainerHighest else containerColor,
             modifier = Modifier
                 .size(48.dp)
                 .clip(CircleShape)
-                .clickable(onClick = onClick)
+                .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+                .clickable(enabled = enabled, onClick = onClick)
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = label, tint = contentColor, modifier = Modifier.size(22.dp))
+                Icon(
+                    icon,
+                    contentDescription = label,
+                    tint = if (grey) MaterialTheme.colorScheme.onSurfaceVariant else contentColor,
+                    modifier = Modifier.size(22.dp)
+                )
             }
         }
         Spacer(Modifier.height(5.dp))
@@ -736,6 +896,21 @@ private fun ContactActionCircle(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        if (reason != null) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = reason,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    contentDescription = reason
+                    liveRegion = LiveRegionMode.Polite
+                }
+            )
+        }
     }
 }
 
