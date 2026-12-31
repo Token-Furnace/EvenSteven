@@ -97,17 +97,27 @@ class HeldTextAlertTest {
         }
     }
 
+    /** The database, with every access failing. */
+    private fun unavailableDatabase() = object : SqlDatabase by sql {
+        override fun execute(sql: String, args: List<Any?>): Int = error("database unavailable")
+        override fun query(sql: String, args: List<Any?>): List<Map<String, Any?>> = error("database unavailable")
+        override fun <T> transaction(block: () -> T): T = error("database unavailable")
+    }
+
     /** The open app's popup for the texts held now. */
     private fun openPopup() = rows().forEach { HeldTextLive.add(HeldTextRow(it.sender, it.body, "", "", it.id)) }
     private fun shown() = HeldTextLive.state.value.popup(null)?.body
 
     /** The tap as MainActivity handles it, without the thread. */
-    private fun tapDiscard(renderedId: Long, database: SqlDatabase = sql, key: String = "") = onHeldTextDiscarded(
+    private fun tapDiscard(
+        renderedId: Long, database: SqlDatabase = sql, key: String = "", markers: File? = null,
+    ) = onHeldTextDiscarded(
         renderedId,
         key,
         deleteKept = { id, delivery, onGone ->
             discardOrKeep(
-                id, { discardHeldText(database, id, delivery) }, { SqliteDeliveryJournal(database).hasRetry(delivery) }, {}, onGone,
+                id, { discardHeldText(database, id, delivery) }, { SqliteDeliveryJournal(database).hasRetry(delivery) }, {},
+                discardKey = delivery, discardMarkerDir = markers, onGone = onGone,
             )
         },
         hide = HeldTextLive::remove,
@@ -226,6 +236,29 @@ class HeldTextAlertTest {
         assertTrue(a in HeldTextLive.state.value.gone)
         refuses = false
         retry()
+        assertEquals(listOf("B"), inbox)
+    }
+
+    @Test
+    fun aDiscardedTextStaysDiscardedWhenTheDatabaseFailsDuringDiscard() {
+        freshPopup()
+        val markers = File("/var/tmp/opencode/1656-discard-${System.nanoTime()}").apply { mkdirs() }
+        noRowFor = "A"
+        receive("wA", "A")
+        receive("wB", "B")
+        val a = notices[0]
+        assertTrue(a < -1L)
+
+        tapDiscard(a, unavailableDatabase(), key = "wA", markers = markers)
+        assertTrue(a in HeldTextLive.state.value.gone)
+        assertEquals("wA", markers.listFiles()!!.single().readText())
+
+        // The next start, with a working database.
+        refuses = false
+        inserts = 0
+        SqliteDeliveryJournal(sql).retryProviderInserts(gateway, discardMarkerDir = markers)
+
+        assertEquals(1, inserts)
         assertEquals(listOf("B"), inbox)
     }
 

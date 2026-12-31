@@ -1,6 +1,7 @@
 package org.evensteven.phone.sms.eligibility
 
 import android.telephony.SubscriptionManager
+import java.io.File
 import org.evensteven.smspersistence.CompletedMarker
 import org.evensteven.smspersistence.SqlDatabase
 import org.evensteven.smspersistence.SmsStore
@@ -265,10 +266,17 @@ internal class SqliteDeliveryJournal(
     fun retryProviderInserts(
         gateway: SmsProviderGateway,
         log: (String) -> Unit = {},
+        discardMarkerDir: File? = null,
     ): Int =
         synchronized(providerInsertLock) {
             pendingRetries().count { ref ->
-                runCatching {
+                if (isHeldTextDiscarded(discardMarkerDir, ref.wireIdentity)) {
+                    // The discard was noted outside the database while it was down. Finish it
+                    // there now and never insert the text, also if that cleanup still fails.
+                    runCatching { database.transaction { markDiscarded(ref.wireIdentity) } }
+                    log.logSafely("INSERT_RETRY category=discarded")
+                    false
+                } else runCatching {
                     val existing = gateway.findProviderId(ref.message)
                     val inserted = existing?.let { ProviderInsert.Inserted(it) } ?: gateway.insert(ref.message)
                     val stored = inserted.isInAndroidStore()

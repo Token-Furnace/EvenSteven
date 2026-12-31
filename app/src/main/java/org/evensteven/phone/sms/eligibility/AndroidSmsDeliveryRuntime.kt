@@ -673,6 +673,8 @@ internal fun removeHeldText(context: Context, id: Long, key: String, onGone: (ro
             },
             retryPending = { database { SqliteDeliveryJournal(it).hasRetry(key) } },
             waitBeforeRetry = { Thread.sleep(250) },
+            discardKey = key,
+            discardMarkerDir = heldTextDiscardMarkerDir(app.filesDir),
             onGone = onGone,
         )
     }.start()
@@ -1242,6 +1244,7 @@ internal fun retryFailedProviderInserts(context: Context): Int {
         val sql = SmsProofSqlDatabase(helper.writableDatabase)
         SqliteDeliveryJournal(sql) { hideHeldText(context, it) }.retryProviderInserts(
             AndroidSmsProviderGateway(context.contentResolver, role), smsRoleLogger,
+            discardMarkerDir = heldTextDiscardMarkerDir(context.filesDir),
         )
     }
 }
