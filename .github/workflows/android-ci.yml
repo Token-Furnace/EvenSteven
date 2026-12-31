@@ -1103,6 +1103,18 @@ jobs:
       R_RESTORE: ${{ needs.restore-proven.result }}
       R_PROOF: ${{ needs.proof.result }}
     steps:
+      - name: Checkout history for new commit identities
+        if: &check_identities github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref_type == 'branch')
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Reject unknown author and committer emails
+        if: *check_identities
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+        run: python3 scripts/check_commit_identity.py "$BASE_SHA" "$HEAD_SHA"
       - name: Fail unless every part succeeded (or was proven-skipped)
         run: |
           fail=0
