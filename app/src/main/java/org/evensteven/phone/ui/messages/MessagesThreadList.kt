@@ -1,5 +1,7 @@
 package org.evensteven.phone.ui.messages
 
+import android.text.format.DateFormat
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -373,6 +375,7 @@ fun ThreadList(
 
 @Composable
 private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -> Unit) {
+    val context = LocalContext.current
     val statusDot = registrationKindColor(
         item.registrationKind,
         MaterialTheme.colorScheme.error,
@@ -461,7 +464,10 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = formatMessageTime(item.timestampMs),
+                        text = formatMessageTime(
+                            item.timestampMs,
+                            is24HourFormat = DateFormat.is24HourFormat(context),
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = onRowMuted
                     )

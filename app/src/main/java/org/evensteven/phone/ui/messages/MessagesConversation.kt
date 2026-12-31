@@ -11,6 +11,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import android.content.Context
+import android.text.format.DateFormat
 import androidx.compose.foundation.layout.ColumnScope
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateContentSize
@@ -420,6 +421,7 @@ private fun MessageBubble(
     pictures: List<ProviderMediaStore.Item> = emptyList()
 ) {
     val view = LocalView.current
+    val context = LocalContext.current
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = if (item.isOutgoing) Arrangement.End else Arrangement.Start
@@ -490,7 +492,10 @@ private fun MessageBubble(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = formatMessageTime(item.timestampMs),
+                        text = formatMessageTime(
+                            item.timestampMs,
+                            is24HourFormat = DateFormat.is24HourFormat(context),
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -592,6 +597,7 @@ fun MessageActionDialog(
     originalPieces: List<MessageItemUi> = emptyList(),
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     var showPieces by remember(item.id) { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -618,7 +624,10 @@ fun MessageActionDialog(
                     Column(Modifier.fillMaxWidth().testTag("message_original_part")) {
                         Text(piece.body, style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            formatMessageTime(piece.timestampMs),
+                            formatMessageTime(
+                                piece.timestampMs,
+                                is24HourFormat = DateFormat.is24HourFormat(context),
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

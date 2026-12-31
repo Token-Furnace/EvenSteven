@@ -1084,4 +1084,26 @@ class MessagesRegressionTest {
             TimeZone.setDefault(original)
         }
     }
+
+    @Test
+    fun formatMessageTimeFollowsPhoneSettingAtMidnightNoonAndLateNight() {
+        val original = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+            // 24-hour setting (the old behaviour and the phone's own setting).
+            assertEquals("00:00", formatMessageTime(0L, Locale.US, is24HourFormat = true))
+            assertEquals("12:00", formatMessageTime((12 * 60) * 60_000L, Locale.US, is24HourFormat = true))
+            assertEquals("13:05", formatMessageTime((13 * 60 + 5) * 60_000L, Locale.US, is24HourFormat = true))
+            assertEquals("23:59", formatMessageTime((23 * 60 + 59) * 60_000L, Locale.US, is24HourFormat = true))
+            // 12-hour setting: the same instants, AM/PM and no leading zero on the hour.
+            assertEquals("12:00 AM", formatMessageTime(0L, Locale.US, is24HourFormat = false))
+            assertEquals("12:00 PM", formatMessageTime((12 * 60) * 60_000L, Locale.US, is24HourFormat = false))
+            assertEquals("1:05 PM", formatMessageTime((13 * 60 + 5) * 60_000L, Locale.US, is24HourFormat = false))
+            assertEquals("11:59 PM", formatMessageTime((23 * 60 + 59) * 60_000L, Locale.US, is24HourFormat = false))
+            // Existing two-argument callers keep the 24-hour default.
+            assertEquals("13:05", formatMessageTime((13 * 60 + 5) * 60_000L, Locale.US))
+        } finally {
+            TimeZone.setDefault(original)
+        }
+    }
 }
