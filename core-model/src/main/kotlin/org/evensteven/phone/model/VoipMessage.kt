@@ -60,6 +60,13 @@ data class VoipMessage(
     val errorDetail: String = ""
 )
 
+/** Identity and raw outcome of a send, independent of the current preview. */
+data class SendOutcomeRecord(
+    val id: String,
+    val status: VoipMessageStatus,
+    val transport: VoipMessageTransport,
+)
+
 data class VoipConversation(
     val threadKey: String,
     val accountId: String,
@@ -70,11 +77,27 @@ data class VoipConversation(
     val unreadCount: Int,
     val transport: VoipMessageTransport,
     /**
-     * Additive and defaulted, last for positional compatibility: id of the
-     * latest-inserted message row behind [lastMessagePreview] (#609 merged
+     * ID of the latest-inserted row behind [lastMessagePreview] (#609 merged
      * ordering identity; carrier rows carry `carrier:<providerId>` / MMS
      * external ids). Null only for stub conversations with no such row
      * (MMS registry stubs), which fall back to [threadKey] as identity.
      */
-    val lastMessageId: String? = null
-)
+    val lastMessageId: String? = null,
+    /** Transport status of the same message as [lastMessagePreview]. */
+    val lastMessageStatus: VoipMessageStatus = VoipMessageStatus.UNKNOWN,
+    /** Direction of the latest-inserted row; INCOMING until known otherwise. */
+    val lastMessageDirection: VoipMessageDirection = VoipMessageDirection.INCOMING,
+    val earlierSend: SendOutcomeRecord? = null,
+) {
+    /** A real failure stays marked while newest, even after it has been opened. */
+    fun unresolvedSend(): SendOutcomeRecord? {
+        if (transport == VoipMessageTransport.CARRIER_SMS) return null
+        if (earlierSend != null) return earlierSend.takeUnless { it.status == VoipMessageStatus.SENT }
+        if (lastMessageId == null || lastMessageDirection != VoipMessageDirection.OUTGOING) return null
+        return when (lastMessageStatus) {
+            VoipMessageStatus.FAILED, VoipMessageStatus.REJECTED, VoipMessageStatus.UNKNOWN ->
+                SendOutcomeRecord(lastMessageId, lastMessageStatus, transport)
+            else -> null
+        }
+    }
+}

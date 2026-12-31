@@ -2,6 +2,12 @@ name: Everyday test releases
 on:
   schedule:
     - cron: '17 16 * * *'
+    - cron: '47 21 * * *'
+  # A scheduled event can be dropped. Catch up on trusted main pushes too.
+  workflow_run:
+    workflows: ['Android CI']
+    types: [completed]
+    branches: [main]
   pull_request:
     branches: [main]
     paths:
@@ -23,7 +29,15 @@ env:
 
 jobs:
   build:
-    if: github.repository == 'Token-Furnace/EvenSteven' && (github.event_name == 'pull_request' || (github.ref == 'refs/heads/main' && github.event_name != 'repository_dispatch')) && vars.EVERYDAY_OFF != 'true'
+    if: >-
+      github.repository == 'Token-Furnace/EvenSteven' &&
+      vars.EVERYDAY_OFF != 'true' &&
+      (github.event_name == 'pull_request' ||
+       (github.ref == 'refs/heads/main' &&
+        (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+         (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.head_repository.full_name == github.repository &&
+          github.event.workflow_run.conclusion == 'success'))))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -43,6 +57,21 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             echo tag=v1.2.0-alpha.1 >> "$GITHUB_OUTPUT"
           else
+            # Serialized with manual dispatch. Only a published alpha uses the day's slot.
+            if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
+              set -o pipefail
+              today=$(date -u +%F)
+              if [[ "$GITHUB_EVENT_NAME" == workflow_run && "$(date -u +%H%M)" < 1617 ]]; then
+                exit 0
+              fi
+              latest=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+                --jq '.[] | select(.draft == false and .prerelease and (.tag_name | test("^v1[.]2[.]0-alpha[.][1-9][0-9]*$"))) | .published_at[:10]' \
+                | sort | tail -n 1)
+              if [[ "$latest" == "$today" ]]; then
+                echo "An alpha was already published today."
+                exit 0
+              fi
+            fi
             python3 -I scripts/everyday.py plan
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

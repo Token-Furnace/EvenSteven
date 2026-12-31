@@ -3,11 +3,8 @@ package org.evensteven.phone.sms.eligibility
 import org.evensteven.smspersistence.SqlDatabase
 
 /**
- * Durable fallback for a text whose only copy is a notification that could
- * not be posted: the body is kept in a reserved small queue and surfaced in
- * the app at next start, so "notifications denied/disabled" never silently
- * discards it. Bodies stay in the queue only until shown; the queue is
- * capped so a full storage cannot grow it unbounded.
+ * Texts Android's store did not take, kept until the user discards them or a
+ * retry stores them. Reads are capped.
  */
 internal object HeldTextQueue {
     private const val TABLE = """
@@ -23,28 +20,57 @@ internal object HeldTextQueue {
         )"""
     private const val MAX_ROWS = 500
 
+    /** Which delivery a row belongs to, so a redelivery or a later start finds it again. */
+    private const val KEYS = "CREATE TABLE IF NOT EXISTS held_text_key (delivery TEXT PRIMARY KEY, held_id INTEGER NOT NULL)"
+
     fun schema(sql: SqlDatabase) {
         sql.execute(TABLE)
+        sql.execute(KEYS)
     }
 
-    /** True when the text was queued (a duplicate key updates nothing). */
+    /** The wire identity, else a digest: a discarded key is kept for good, sender and words are not. */
+    fun keyOf(complete: IntakeOutcome.Complete): String = complete.wireIdentity?.takeIf { it.isNotEmpty() }
+        ?: with(complete.message) {
+            val text = "${key.subscriptionId}|${key.sender}|${key.reference}|$completedAt|$body"
+            "unkeyed:" + java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        }
+
+    /** The row id of this delivery's text, new or already there; null when it could not be kept. */
     fun enqueue(
         sql: SqlDatabase,
+        key: String,
         subscriptionId: Int,
         sender: String,
         reference: Int,
         body: String,
         receivedAt: Long,
         reason: String,
-    ): Boolean = try {
-        sql.execute(
-            "INSERT OR IGNORE INTO held_text (subscription_id, sender, reference, body, received_at, reason, created_at) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            listOf(subscriptionId, sender, reference, body, receivedAt, reason, System.currentTimeMillis()),
-        ) > 0
+    ): Long? = try {
+        sql.transaction {
+            idFor(sql, key) ?: run {
+                sql.execute(
+                    "INSERT INTO held_text (subscription_id, sender, reference, body, received_at, reason, created_at) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    listOf(subscriptionId, sender, reference, body, receivedAt, reason, System.currentTimeMillis()),
+                )
+                val id = (sql.query("SELECT MAX(id) AS id FROM held_text").single().getValue("id") as Number).toLong()
+                sql.execute("INSERT OR REPLACE INTO held_text_key (delivery, held_id) VALUES (?, ?)", listOf(key, id))
+                id
+            }
+        }
     } catch (_: RuntimeException) {
-        false
+        null
     }
+
+    fun idFor(sql: SqlDatabase, key: String): Long? = sql.query(
+        "SELECT h.id AS id FROM held_text h JOIN held_text_key k ON k.held_id = h.id WHERE k.delivery = ?",
+        listOf(key),
+    ).firstOrNull()?.let { (it.getValue("id") as Number).toLong() }
+
+    fun keyFor(sql: SqlDatabase, id: Long): String? = sql.query(
+        "SELECT delivery FROM held_text_key WHERE held_id = ?", listOf(id),
+    ).firstOrNull()?.get("delivery") as String?
 
     fun rows(sql: SqlDatabase): List<HeldText> = try {
         sql.query(
@@ -66,8 +92,12 @@ internal object HeldTextQueue {
     }
 
     fun remove(sql: SqlDatabase, id: Long) {
-        runCatching { sql.execute("DELETE FROM held_text WHERE id = ?", listOf(id)) }
+        sql.execute("DELETE FROM held_text WHERE id = ?", listOf(id))
+        sql.execute("DELETE FROM held_text_key WHERE held_id = ?", listOf(id))
     }
+
+    fun isKept(sql: SqlDatabase, id: Long): Boolean =
+        sql.query("SELECT id FROM held_text WHERE id = ?", listOf(id)).isNotEmpty()
 }
 
 data class HeldText(

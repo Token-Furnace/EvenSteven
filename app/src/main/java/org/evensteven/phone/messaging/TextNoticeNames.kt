@@ -18,7 +18,8 @@ internal object TextNoticeNames {
     /**
      * Looks [addresses] up off this thread. When one is saved, posts [renamed]
      * over the notice [tag]/[id], quietly, unless that notice is gone by then.
-     * [renamed] gets the lookup and must set only-alert-once.
+     * [renamed] gets the lookup and must set only-alert-once. [guarded] runs the change, on a
+     * thread of its choice, or drops it when the notice no longer holds.
      */
     fun update(
         context: Context,
@@ -26,6 +27,7 @@ internal object TextNoticeNames {
         id: Int,
         addresses: List<String>,
         homeCountry: String? = null,
+        guarded: (change: () -> Unit) -> Unit = { it() },
         renamed: ((String) -> String?) -> Notification,
     ) {
         val app = context.applicationContext ?: context
@@ -34,10 +36,12 @@ internal object TextNoticeNames {
                 val names = addresses.associateWith { ContactNames.nameFor(app, it, homeCountry) }
                 if (names.values.all { it == null }) return@execute
                 val manager = app.getSystemService(NotificationManager::class.java) ?: return@execute
+                fun listed() = manager.activeNotifications.any { it.tag == tag && it.id == id }
                 // notify() is asynchronous: the notice may not be listed yet.
                 repeat(TRIES) {
-                    if (manager.activeNotifications.any { it.tag == tag && it.id == id }) {
-                        manager.notify(tag, id, renamed { names[it] })
+                    if (listed()) {
+                        // Asked again: the change may run later than this.
+                        guarded { if (listed()) manager.notify(tag, id, renamed { names[it] }) }
                         return@execute
                     }
                     Thread.sleep(WAIT_MS)

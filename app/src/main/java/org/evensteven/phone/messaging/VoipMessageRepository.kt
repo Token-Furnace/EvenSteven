@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.evensteven.counterjoin.counterOf
+import org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY
+import org.evensteven.phone.screening.ScreeningOutcome
 import org.evensteven.phone.data.MergedSeqKey
 import org.evensteven.phone.data.MergedSeqOrdering
 import org.evensteven.phone.eventlog.KeyLoad
@@ -72,9 +74,16 @@ enum class SipTextKept { STORED, HELD, MEMORY_ONLY }
  * Steve's #851 decision of 22 December 2026). Pictures and provider cursors
  * stay as they are, because message ids do not change.
  */
-class VoipMessageRepository(context: Context) : VoipMessageStore {
+class VoipMessageRepository(
+    context: Context,
+    private val screenIncoming: (String, String) -> ScreeningOutcome =
+        { address, body -> screenIncomingInternetText(context.applicationContext, address, body) },
+) : VoipMessageStore {
 
     private val appContext = context.applicationContext
+    private val openedSends by lazy {
+        OpenedSends(appContext.getSharedPreferences("evensteven_messages_seen", Context.MODE_PRIVATE))
+    }
     private val providerPrefs = appContext.getSharedPreferences("provider_messages", Context.MODE_PRIVATE)
     // Lazy: KeyStore access can throw and must not escape Application.onCreate (#946).
     private val keyManager by lazy { VoipMessagesKeyManager(appContext) }
@@ -155,6 +164,10 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
      */
     private val heldAnnounced = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private val heldAnnouncePrefs = appContext.getSharedPreferences("sip_announce_held", Context.MODE_PRIVATE)
+
+    /** #1624: tells the person about a text that was not sent while its conversation is closed. */
+    @Volatile
+    var unsentNotices: UnsentTextNotices? = null
 
     /** #950: where an announce intent that survived a crash is delivered; null defers the sweep. */
     @Volatile
@@ -512,6 +525,11 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             isRead = isRead,
             newId = { UUID.randomUUID().toString() }
         )
+        if (transport == VoipMessageTransport.VOIP_SMS_GATEWAY && shouldMoveToBlocked(msg)) {
+            // Provider pictures and mailbox deduplication keep using the original row id.
+            val blocked = msg.copy(threadKey = BLOCKED_THREAD_KEY, isRead = true)
+            if (statusLock.withLock { storeNow(blocked) }) return blocked
+        }
         withoutFreezing {
             insertOrReplace(msg)
             refreshConversations()
@@ -612,6 +630,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         val rowId = SipMessageIntake.rowId(text.accountId, text.messageId)
         // Held on the disk means announced before.
         if (sipSpool.has(rowId)) return
+        val screened = text.copy(moveToBlocked = screenIncoming(text.remoteAddress, text.body) is ScreeningOutcome.Reject)
         if (!onMainThread) {
             statusLock.lock()
         } else if (queued.get() != 0 || !statusLock.tryLock()) {
@@ -620,6 +639,23 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 SipMessageIntake.newRowId(text.accountId, text.messageId) { getMessage(it) } == null
             }.getOrDefault(false)
             if (known) return
+            if (screened.moveToBlocked) {
+                // The lock holder may be storing the other copy. Keep the arrival decision
+                // on disk now and settle deduplication, folder and notification together.
+                unannounced[rowId] = announce
+                sipSpool.put(rowId, screened)
+                withoutFreezing {
+                    statusLock.withLock {
+                        val callback = unannounced.remove(rowId) ?: return@withLock
+                        val result = keepSipTextLocked(screened)
+                        if (result != null) {
+                            callback(result.first, result.second)
+                            noteAnnounceFired(rowId, result.second)
+                        }
+                    }
+                }
+                return
+            }
             val remote = NanpNumber.sameContact(text.remoteAddress, remoteAddresses(text.accountId))
             // The mailbox may be storing this very text now: the store decides first. Only an import takes too long.
             val maybeCopy = !importRunning || runCatching { isSecondSipCopy(text, rowId, record = false) }.getOrDefault(false)
@@ -649,7 +685,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             return
         }
         val result = try {
-            keepSipTextLocked(text)
+            keepSipTextLocked(screened)
         } finally {
             statusLock.unlock()
         }
@@ -657,6 +693,9 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         // #950: the notice went out (STORED) or waits for its row (HELD/MEMORY_ONLY); either way the intent is spent here.
         result?.let { noteAnnounceFired(it.first.id, it.second) }
     }
+
+    private fun shouldMoveToBlocked(message: VoipMessage): Boolean =
+        screenIncoming(message.remoteAddress, message.body) is ScreeningOutcome.Reject
 
     private fun isSecondSipCopy(text: IncomingSipText, rowId: String, record: Boolean) =
         isSecondCopy(text.accountId, SmsCopies.Way.SIP, rowId, text.remoteAddress, text.body, text.receivedAtMs, record)
@@ -692,6 +731,11 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             return null
         }
         val msg = sipMessage(text, rowId, remote)
+        if (text.moveToBlocked && storeNow(msg.copy(threadKey = BLOCKED_THREAD_KEY, isRead = true))) {
+            sipSpool.remove(rowId)
+            unsavedTexts.remove(rowId)
+            return null
+        }
         if (storeNow(msg)) {
             sipSpool.remove(rowId)
             unsavedTexts.remove(rowId)
@@ -699,7 +743,10 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             return msg to SipTextKept.STORED
         }
         planUnsavedRetry()
-        if (sipSpool.has(rowId) || sipSpool.put(rowId, text)) return msg to SipTextKept.HELD
+        // Once a Blocked write has failed, replay follows ordinary delivery too.
+        val held = if (text.moveToBlocked) sipSpool.put(rowId, text.copy(moveToBlocked = false))
+            else sipSpool.has(rowId) || sipSpool.put(rowId, text)
+        if (held) return msg to SipTextKept.HELD
         if (unsavedTexts.size < MAX_UNSAVED) unsavedTexts[rowId] = msg
         return msg to SipTextKept.MEMORY_ONLY
     }
@@ -962,6 +1009,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                         row.errorDetail
                     } else next.second
                     writeStatusLocked(messageId, next.first, detail)
+                    unsentNotices?.changed(row, next.first)
                     true
                 }
             }
@@ -1003,7 +1051,10 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
 
     /** Row write; the caller holds [statusLock]. */
     private fun writeStatusLocked(messageId: String, status: VoipMessageStatus, errorDetail: String) {
-        writableDao("status")?.updateStatus(messageId, status.name, errorDetail)
+        val store = writableDao("status") ?: return
+        // Provider Retry reuses the ID and can return the very same failure.
+        if (status == VoipMessageStatus.SENDING) openedSends.forget(messageId)
+        store.updateStatus(messageId, status.name, errorDetail)
     }
 
     /**
@@ -1137,13 +1188,18 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     fun markProviderHistoryDone(accountId: String) = providerPrefs.edit().putBoolean("history:$accountId", true).apply()
 
     override fun deleteMessage(messageId: String) = withoutFreezing {
-        statusLock.withLock { writableDao("delete_message")?.deleteById(messageId) }
+        statusLock.withLock {
+            writableDao("delete_message")?.deleteById(messageId)
+            openedSends.forget(messageId)
+        }
         refreshConversations()
+        unsentNotices?.deleted(messageId)
     }
 
     override fun deleteThread(threadKey: String) = withoutFreezing {
         statusLock.withLock { writableDao("delete_thread")?.deleteThread(threadKey) }
         refreshConversations()
+        unsentNotices?.threadDeleted(threadKey)
     }
 
     /**
@@ -1168,6 +1224,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
 
     private fun migrateThreads(dao: VoipMessageDao, accountId: String, cleanDomain: String) {
         val moves = dao.threadAddresses(accountId).mapNotNull { old ->
+            if (old.threadKey == BLOCKED_THREAD_KEY) return@mapNotNull null
             val canonical = VoipMessageThreading.canonicalizeRemoteAddress(old.remoteAddress, cleanDomain)
             val new = ThreadAddressRow(canonical, VoipMessageThreading.threadKeyOf(accountId, canonical, cleanDomain))
             if (new == old) null else old to new
@@ -1181,11 +1238,19 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         refreshConversations()
     }
 
+    /** Snapshot the open thread now. A deferred refresh must not acknowledge a later failure. */
+    fun openedConversationSends(threadKey: String) {
+        val outcomes = dao?.unresolvedSends(threadKey).orEmpty()
+        if (openedSends.recordVisit(outcomes)) withoutFreezing { refreshConversations() }
+    }
+
     fun refreshConversations() {
         val rows = dao?.conversations().orEmpty()
         var unreadTotal = 0
         val list = rows.map { row ->
             unreadTotal += row.unreadCount
+            val status = runCatching { VoipMessageStatus.valueOf(row.status) }.getOrDefault(VoipMessageStatus.UNKNOWN)
+            val direction = runCatching { VoipMessageDirection.valueOf(row.direction) }.getOrDefault(VoipMessageDirection.INCOMING)
             VoipConversation(
                 threadKey = row.threadKey,
                 accountId = row.accountId,
@@ -1197,7 +1262,12 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 transport = runCatching {
                     VoipMessageTransport.valueOf(row.transport)
                 }.getOrDefault(VoipMessageTransport.SIP_SIMPLE),
-                lastMessageId = row.id
+                lastMessageId = row.id,
+                lastMessageStatus = status,
+                lastMessageDirection = direction,
+                earlierSend = openedSends.earlierProblem(row) {
+                    dao?.unresolvedSends(row.threadKey).orEmpty()
+                },
             )
         }
         val previewed = list.map { conversation ->
@@ -1235,6 +1305,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
      * that completes later updates the preview without a new row of its own.
      */
     private fun counterJoinListPreviewOf(threadKey: String, latestRowId: String, fallback: String): String {
+        if (threadKey == BLOCKED_THREAD_KEY) return fallback
         val latest = dao?.byId(latestRowId)?.let(VoipMessageRowMapper::fromRow) ?: return fallback
         if (latest.transport != VoipMessageTransport.SIP_SIMPLE ||
             latest.direction != VoipMessageDirection.INCOMING ||
@@ -1360,7 +1431,9 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     }
 
     private fun insertOrReplace(msg: VoipMessage) {
-        val row = VoipMessageRowMapper.toRow(msg)
+        val mapped = VoipMessageRowMapper.toRow(msg)
+        // There is no pending notification to replay after a restart for this row.
+        val row = if (msg.threadKey == BLOCKED_THREAD_KEY) mapped.copy(announced = 1) else mapped
         // NETLOSS-5: consume a status held before the row existed, in the
         // same lock that updateStatus uses for "query then hold", so a
         // terminal engine event can never be stranded between the two.
@@ -1380,6 +1453,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                     )
                 )
             }
+            unsentNotices?.stored(msg)
             pendingStatusUpdates.remove(msg.id)
         }
         if (held != null) updateStatus(msg.id, held.first, held.second)

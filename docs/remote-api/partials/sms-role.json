@@ -156,31 +156,6 @@
    "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`"
   },
   {
-   "id": "sms_role_notif_text_before_consent",
-   "parent": "sms_role_compose",
-   "kind": "text",
-   "role": "Label",
-   "label": {
-    "text": null,
-    "stringResource": "R.string.notif_text_before_consent",
-    "contentDescriptionResource": null,
-    "contentDescriptionText": null
-   },
-   "states": [],
-   "actions": [],
-   "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt",
-   "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postNoticeWithoutContent`",
-   "dataSource": "RoleConsentStore TEXTS",
-   "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postNoticeWithoutContent`",
-   "enginePaths": {
-    "baresip": "No engine call.",
-    "linphone": "No engine call.",
-    "parity": "engine-neutral"
-   },
-   "conditions": "A SIM text or picture message arrived while the user has not agreed to the use of texts; no sender, text or Reply",
-   "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postNoticeWithoutContent`"
-  },
-  {
    "id": "sms_role_notif_sms_role_not_held_not_sent",
    "parent": "sms_role_compose",
    "kind": "text",

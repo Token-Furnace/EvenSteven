@@ -313,10 +313,9 @@ object ScreeningRules {
      * SMS screening decision with per-number deny/allow and keyword rules.
      * Precedence (highest first), mirroring call [decide] wherever both
      * matchers share a rule:
-     *  1. disabled/fail-open role gates → allow; with screening off the
-     *     exemptions that still ring before the texts list (14) are, in the
-     *     screening-on path's order: emergency sender digits (2), recently
-     *     dialled (12), explicit allow (7) and the identity block (8) (#1392)
+     *  1. missing SMS role → fail open in the coordinator. Explicit number
+     *     blocks and texts-list choices apply independently of the optional
+     *     SMS screening switch.
      *  2. emergency sender digits (911/112/999/000 and their +/0/1-country
      *     forms) → allow: beats EVERY rule below, withheld included
      *  3. withheld presentation → silent reject when opt-in, else allow
@@ -366,59 +365,26 @@ object ScreeningRules {
         // afterEmergencyCall exemption ahead of every rule (deny included).
         if (sms.afterEmergencyCall) return ScreeningDecision.AllowRing
 
-        // Texts-list choice is independent of the #448 SMS-screening toggle:
-        // default OFF lists still do nothing, WARN/BLOCK still apply when the
-        // user set them. Other SMS rules stay behind config.enabled. The
-        // exemptions below mirror the screening-on path's order exactly
-        // (#1392): an allowed number is delivered and announced whatever the
-        // toggle, and an emergency sender rings before the list applies.
-        if (!config.enabled) {
-            val normalizedOff = normalize(sms.sender)
-            // Emergency senders bypass every blocking rule even with screening
-            // off, exactly like the check below the gate: an emergency text
-            // must get through (precedence item 2, beats the list action).
-            if (normalizedOff.isNotEmpty() &&
-                isEmergencyDigits(normalizedOff.removePrefix("+"))
-            ) {
-                return ScreeningDecision.AllowRing
-            }
-            if (sms.recentlyDialled) return ScreeningDecision.AllowRing
-            // Explicit allow rings with screening off exactly like the
-            // screening-on path below: an allowed sender is never moved to
-            // Blocked nor warned, whatever the toggle (#1392).
-            if (config.explicitAllow.any { numbersMatch(sms.sender, it, sms.homeCountry, sms = true) }) {
-                return ScreeningDecision.AllowRing
-            }
-            when (sms.identity) {
-                is CallerIdentity.Saved,
-                CallerIdentity.ContactsUnavailable,
-                CallerIdentity.LookupError -> return ScreeningDecision.AllowRing
-                CallerIdentity.Unsaved -> Unit
-            }
-            return textsListDecision(sms, textsListAction) ?: ScreeningDecision.AllowRing
-        }
-
         // Emergency senders bypass EVERY blocking rule, withheld included: an
         // emergency text must get through even when rejectWithheld is opted in,
         // so this check deliberately sits ABOVE the withheld rule below.
-        val normalizedEmergency = normalize(sms.sender)
-        if (normalizedEmergency.isNotEmpty() &&
-            isEmergencyDigits(normalizedEmergency.removePrefix("+"))
+        val normalized = normalize(sms.sender)
+        if (normalized.isNotEmpty() &&
+            isEmergencyDigits(normalized.removePrefix("+"))
         ) {
             return ScreeningDecision.AllowRing
         }
 
-        if (sms.presentation == CallerPresentation.WITHHELD) {
-            return if (config.rejectWithheld) ScreeningDecision.SilentReject(RejectReason.WITHHELD)
-            else ScreeningDecision.AllowRing
+        if (config.enabled) {
+            when (sms.presentation) {
+                CallerPresentation.WITHHELD -> return if (config.rejectWithheld) {
+                    ScreeningDecision.SilentReject(RejectReason.WITHHELD)
+                } else ScreeningDecision.AllowRing
+                CallerPresentation.UNKNOWN, CallerPresentation.UNAVAILABLE -> return ScreeningDecision.AllowRing
+                CallerPresentation.ALLOWED -> Unit
+            }
         }
 
-        // Unknown/unavailable presentation fails open
-        if (sms.presentation == CallerPresentation.UNKNOWN || sms.presentation == CallerPresentation.UNAVAILABLE) {
-            return ScreeningDecision.AllowRing
-        }
-
-        val normalized = normalize(sms.sender)
         // Null/empty sender or lone "+" fails open. A blank sender carrying the
         // WITHHELD presentation was already decided by the withheld rule above
         // (opt-in rejects, opt-out allows), so this fail-open only sees senders
@@ -453,6 +419,10 @@ object ScreeningRules {
             CallerIdentity.LookupError -> return ScreeningDecision.AllowRing
             CallerIdentity.Unsaved -> Unit
         }
+
+        // Explicit blocks, exemptions and the user's per-list text choice
+        // still apply when optional SMS screening is off.
+        if (!config.enabled) return textsListDecision(sms, textsListAction) ?: ScreeningDecision.AllowRing
 
         // Keyword rule check (below explicit allow and the identity block,
         // above rejectUnknown). The pattern matches the message BODY as a

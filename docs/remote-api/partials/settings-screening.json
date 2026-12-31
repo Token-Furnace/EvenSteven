@@ -1,0 +1,222 @@
+{
+  "area": "settings-screening",
+  "base": "fb3000b7",
+  "entries": [
+    {
+      "id": "screening_lookup_row",
+      "parent": "ScreeningSettingsSection",
+      "kind": "settings_row",
+      "role": "lookup_toggle",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.screening_lookup_title; R.string.screening_lookup_subtitle",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible only when screeningEnabled",
+        "checked = state.lookupOn"
+      ],
+      "actions": [
+        "toggle -> onCheckedChange={on->if(on)askingLookup=trueelse onSetScreeningLookup(false)}"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection|call:SettingsSwitchRow|onCheckedChange={on->if(on)askingLookup=trueelseo}`",
+      "dataSource": "SettingsSnapshot.lookupOn",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "visible only when screeningEnabled; testTag screening_lookup_row",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsScreeningSections.kt#`ScreeningSettingsSection`"
+    },
+    {
+      "id": "screening_lookup_confirm",
+      "parent": "ScreeningLookupConsentDialog",
+      "kind": "button",
+      "role": "confirm_button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.screening_lookup_turn_on",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible in the screening lookup consent dialog"
+      ],
+      "actions": [
+        "click -> onConfirm -> onSetScreeningLookup(true); askingLookup=false"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningLookup.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningLookup.kt#`ScreeningLookupConsentDialog|call:TextButton|onClick=onConfirm`",
+      "dataSource": "ScreeningLookupConsentDialog confirm -> onConfirm",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningLookup.kt#`ScreeningLookupConsentDialog`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "shown while the consent dialog is open (testTag screening_lookup_confirm)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningLookup.kt#`ScreeningLookupConsentDialog`"
+    },
+    {
+      "id": "screening_lookup_cancel",
+      "parent": "ScreeningLookupConsentDialog",
+      "kind": "button",
+      "role": "dismiss_button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.cancel",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible in the screening lookup consent dialog"
+      ],
+      "actions": [
+        "click -> onDismiss -> askingLookup=false"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningLookup.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningLookup.kt#`ScreeningLookupConsentDialog|call:TextButton|onClick=onDismiss`",
+      "dataSource": "ScreeningLookupConsentDialog dismiss -> onDismiss",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningLookup.kt#`ScreeningLookupConsentDialog`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "shown while the consent dialog is open (testTag screening_lookup_cancel)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningLookup.kt#`ScreeningLookupConsentDialog`"
+    },
+    {
+      "id": "screening_lookup_consent",
+      "parent": "ScreeningLookupConsentDialog",
+      "kind": "dialog",
+      "role": "alert dialog",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.screening_lookup_consent_title; R.string.screening_lookup_consent_when; R.string.screening_lookup_consent_ip; R.string.screening_lookup_consent_time; R.string.screening_lookup_consent_app; R.string.screening_lookup_consent_retention; R.string.screening_lookup_consent_lines; R.string.screening_lookup_consent_warns",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "title = screening_lookup_consent_title",
+        "text = screening_lookup_consent_when, bullets screening_lookup_consent_ip screening_lookup_consent_time screening_lookup_consent_app, retention screening_lookup_consent_retention, plus screening_lookup_consent_lines when severalLines, then screening_lookup_consent_warns"
+      ],
+      "actions": [
+        "confirm -> onConfirm",
+        "dismiss -> onDismiss"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningLookup.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningLookup.kt#`ScreeningLookupConsentDialog`",
+      "dataSource": "ScreeningLookupConsentDialog (shown when askingLookup && state.enabled)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningLookup.kt#`ScreeningLookupConsentDialog`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "shown when askingLookup is set and the lookup switch is enabled",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningLookup.kt#`ScreeningLookupConsentDialog`"
+    },
+    {
+      "id": "screening_rule_lookup",
+      "parent": "ScreeningPerLineDialog",
+      "kind": "settings_row",
+      "role": "open_dialog",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.screening_lookup_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "ScreeningPerLineDialog is open"
+      ],
+      "actions": [
+        "click -> action list"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningPerLine.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningPerLine.kt#`ScreeningPerLineDialog`",
+      "dataSource": "ScreeningConfig.actions",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningPerLine.kt#`ScreeningPerLineDialog`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "lookup rule in the per-line dialog",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningPerLine.kt#`ScreeningPerLineDialog`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningPerLine.kt#`ScreeningPerLineDialog|mod:clickable|editingKey=rule.key`"
+      ]
+    },
+    {
+      "id": "screening_lookup_action_off",
+      "parent": "ScreeningPerLineDialog",
+      "kind": "radio",
+      "role": "select_action",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.screening_lookup_action_off",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "option of the lookup rule in the per-line action list: stay out"
+      ],
+      "actions": [
+        "click -> save the action"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningPerLine.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningPerLine.kt#`ScreeningPerLineDialog`",
+      "dataSource": "ScreeningConfig.actions (lookup rule choice)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningPerLine.kt#`ScreeningPerLineDialog`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "lookup rule in the per-line action list",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningPerLine.kt#`ScreeningPerLineDialog`"
+    },
+    {
+      "id": "screening_lookup_action_warn",
+      "parent": "ScreeningPerLineDialog",
+      "kind": "radio",
+      "role": "select_action",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.screening_lookup_action_warn",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "option of the lookup rule in the per-line action list: look up and warn"
+      ],
+      "actions": [
+        "click -> save the action"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningPerLine.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningPerLine.kt#`ScreeningPerLineDialog`",
+      "dataSource": "ScreeningConfig.actions (lookup rule choice)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningPerLine.kt#`ScreeningPerLineDialog`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "lookup rule in the per-line action list",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningPerLine.kt#`ScreeningPerLineDialog`"
+    }
+  ]
+}

@@ -103,7 +103,7 @@ class CarrierSmsArrivalSuppressionWiringTest {
         )
         assertTrue(
             "alert() must forward the failure flag to postCarrierAlert",
-            mms.contains("postCarrierAlert(c, sub, people.joinToString(\";\") { shown(c, it) }, shown(c, from), body, failureNotice)")
+            mms.contains("postCarrierAlert(c, sub, people.joinToString(\";\") { shown(c, it) }, shown(c, from), body, failureNotice, spamListName = screening.warning)")
         )
     }
 

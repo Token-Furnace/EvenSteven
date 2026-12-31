@@ -36,6 +36,36 @@
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
     },
     {
+      "id": "settings_setup_row",
+      "parent": "settings_sheet",
+      "kind": "list_item",
+      "role": "navigation row",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.setup_title; R.string.setup_row_subtitle",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "enabled when the setup wizard can open"
+      ],
+      "actions": [
+        "click -> onOpenSetup() opens Permissions and default apps without the first-run explanation (SetupHost)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|mod:clickable|onClick=onOpenSetup`",
+      "dataSource": "settings sheet item key 'setup'",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "settings sheet item key 'setup'; testTag settings_setup_row",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
+    },
+    {
       "id": "settings_header",
       "parent": "settings_sheet",
       "kind": "header",
@@ -193,7 +223,7 @@
       },
       "states": [
         "title = sim.effectiveLabel",
-        "subtitle = '<systemLabel> \u2022 <phoneNumber> \u2022 SIM <slotIndex+1>' (each part only when present)"
+        "subtitle = '<systemLabel> • <phoneNumber> • SIM <slotIndex+1>' (each part only when present)"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
@@ -435,7 +465,7 @@
       "kind": "value_row",
       "role": "status text",
       "label": {
-        "text": "<stringResource(registrationStateLabelRes(state.labelKey))> \u2022 <status.detail>",
+        "text": "<stringResource(registrationStateLabelRes(state.labelKey))> • <status.detail>",
         "stringResource": "R.string.reg_unregistered | R.string.reg_registering | R.string.reg_registered | R.string.reg_error",
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
@@ -477,7 +507,7 @@
       "states": [
         "visible only when acc.enabled && !builtInTailscaleEnabled && status.isBuiltInTailscaleOffline()",
         "testTag = settings_sip_turn_on_builtin_tailscale (id == tag)",
-        "status line shows '<state label> \u2022 <turn_on_builtin_tailscale>' in place of the raw built-in-offline detail"
+        "status line shows '<state label> • <turn_on_builtin_tailscale>' in place of the raw built-in-offline detail"
       ],
       "actions": [
         "click -> onToggleEmbeddedTailscale(true); the host gate first shows the known-security-gap popup (ts_gap_popup_dialog) while the local-relay token issue is open; Turn on then persists embedded_ts_enabled and starts the node (EmbeddedTailscaleManager.enable()); Cancel leaves built-in Tailscale off"
@@ -1823,7 +1853,7 @@
       "kind": "navigation_row",
       "role": "clickable surface",
       "label": {
-        "text": "100% Telemetry Free \u2022 Zero GMS \u2022 Open-Source Stack (subtitle)",
+        "text": "100% Telemetry Free • Zero GMS • Open-Source Stack (subtitle)",
         "stringResource": "R.string.faq_title",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
@@ -1886,7 +1916,7 @@
       "kind": "button",
       "role": "text button",
       "label": {
-        "text": "SIP Log \u25bc (collapsed) | SIP Log \u25b2 (expanded)",
+        "text": "SIP Log ▼ (collapsed) | SIP Log ▲ (expanded)",
         "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null
@@ -1957,7 +1987,7 @@
       },
       "states": [
         "status = presentation.status.name (ABSENT/INSTALLING/CANCELLED/INSTALLED/STARTING/READY/FAILED/DISABLED)",
-        "lastFailure appended as ' \u00b7 <failure.name>' when present",
+        "lastFailure appended as ' · <failure.name>' when present",
         "busy = presentation.busy"
       ],
       "actions": [],
@@ -3510,7 +3540,7 @@
       },
       "states": [
         "visible when showSipLogs",
-        "empty log renders a single '\u2014' line"
+        "empty log renders a single '—' line"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
@@ -3628,13 +3658,13 @@
       "kind": "list",
       "role": "read-only log lines",
       "label": {
-        "text": "newest-first log lines ('\u2014' when empty)",
+        "text": "newest-first log lines ('—' when empty)",
         "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
       "states": [
-        "lines = sipLogs.asReversed() or listOf('\u2014')"
+        "lines = sipLogs.asReversed() or listOf('—')"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
@@ -4118,8 +4148,8 @@
         "parity": "engine-neutral",
         "parityNote": "unmapped"
       },
-      "conditions": "opened by settings_audio_codecs; detailed entry owned by the account dialogs area (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:DropdownMenuItem|onClick={mediaRelayPolicy=policy}`)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:DropdownMenuItem|onClick={mediaRelayPolicy=policy}`",
+      "conditions": "opened by settings_audio_codecs; detailed entry owned by the account dialogs area (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:DropdownMenuItem|onClick={mediaRelayMenuExpanded=false}`)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`SipAccountEditorDialog|call:DropdownMenuItem|onClick={mediaRelayMenuExpanded=false}`",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
     },
     {
@@ -4270,13 +4300,14 @@
         "shown_when_baresip_row_tapped_while_unavailable"
       ],
       "actions": [
-        "dismiss -> showBaresipUnavailableDialog=false"
+        "Close the dialog",
+        "Open contributor issue #1346"
       ],
-      "codePath": "AlertDialog(onDismissRequest = { showBaresipUnavailableDialog = false })",
+      "codePath": "ContributorUnavailableDialog",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection|call:TextButton|onClick={showBaresipUnavailableDialog=fal}`",
-        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection|call:TextButton|onClick={context.openBaresipIssue()}`"
+        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`ContributorUnavailableDialog|call:TextButton|onClick=onDismiss`",
+        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`ContributorUnavailableDialog|call:TextButton|onClick={context.openGithubIssue(issueUrl}`"
       ],
       "dataSource": "showBaresipUnavailableDialog local state; BARESIP row tapped while unavailable in this build (#1300)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipEngineSection`",
@@ -10215,6 +10246,128 @@
       },
       "conditions": "read-only choice title",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsContactsRecentsSection.kt#`SettingsContactsRecentsSection`"
+    },
+    {
+      "id": "settings_sim_refusal_banner",
+      "parent": "settings_sim_section",
+      "kind": "text",
+      "role": "banner text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sim_not_default_phone_app",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown when a working SIM is refused and EvenSteven is not the default dialer (roleReadFailure = DEFAULT_DIALER_REQUIRED)"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SimSectionHeader`",
+      "dataSource": "SimInventory.status/lines/androidRefusedRead plus the live isDefaultDialer from LinesAndSettingsSheet",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "banner text only; hidden when lines exist or the read is not refused; after Set default returns the sheet recomputes and may show the ANDROID_REFUSED text (sim_discovery_unavailable) instead",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SimSectionHeader`"
+    },
+    {
+      "id": "settings_sim_set_default",
+      "parent": "settings_sim_section",
+      "kind": "button",
+      "role": "text button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sim_set_default",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown when roleReadFailure = DEFAULT_DIALER_REQUIRED (working SIM, not default dialer, read refused)"
+      ],
+      "actions": [
+        "click -> onSetDefaultDialer -> onRequestDefaultDialer (opens the system default phone app chooser); after return the sheet recomputes the role"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SimSectionHeader|call:TextButton|onClick=onSetDefaultDialer`",
+      "dataSource": "SimInventory.androidRefusedRead (no lines) plus isDefaultDialer from LinesAndSettingsSheet",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "hidden when lines exist, when the read is not refused, or when EvenSteven is already the default dialer",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SimSectionHeader`",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`requestDefaultDialer`"
+    },
+    {
+      "id": "settings_sim_more_info",
+      "parent": "settings_sim_section",
+      "kind": "button",
+      "role": "text button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sim_more_info",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown when androidRefusedRead and discoveryError is non-blank"
+      ],
+      "actions": [
+        "click -> showDiscoveryError = true (opens settings_sim_more_info_dialog with the exact Android error)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SimSectionHeader|call:TextButton|onClick={showDiscoveryError=true}`",
+      "dataSource": "SimInventory.discoveryError (exact Android SecurityException message preserved null when Android returned none; no class-name substitution) + androidRefusedRead",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "hidden when discoveryError is null/blank (nothing left out); no empty dialog",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SimSectionHeader`"
+    },
+    {
+      "id": "settings_sim_more_info_dialog",
+      "parent": "settings_sim_more_info",
+      "kind": "dialog",
+      "role": "alert dialog",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceTitle": "R.string.sim_more_info",
+        "stringResourceMessage": "discoveryError verbatim: the exact Android SecurityException message preserved null when Android returned none (no class name); More info absent for null/blank; not a string resource"
+      },
+      "states": [
+        "shown when More info is tapped and discoveryError is non-blank",
+        "Close/back dismiss without changing discoveryError"
+      ],
+      "actions": [
+        "dismiss -> showDiscoveryError = false (Close button and back); the error stays in the inventory"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SimSectionHeader|call:TextButton|onClick={showDiscoveryError=false}`",
+      "dataSource": "showDiscoveryError local state; simInventory.discoveryError passed to SimSectionHeader",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "text is discoveryError exactly as Android returned it; no fallback; hidden when blank; dismiss only",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SimSectionHeader`"
     }
   ]
 }

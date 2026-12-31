@@ -144,7 +144,7 @@ class RecentsThreeStatesShriTest {
             "This phone\\'s calls show here when EvenSteven is your default phone app",
             regexValue(values, "recents_no_phone_app")
         )
-        assertFalse(values.contains("Make EvenSteven your phone app"))
+        assertFalse(values.contains("Make EvenSteven your phone app to see"))
         assertTrue(
             main.contains(
                 "noCallAccessNote = if (!isDefaultDialer) R.string.recents_no_phone_app else null"
@@ -166,22 +166,17 @@ class RecentsThreeStatesShriTest {
     }
 
     @Test
-    fun moreInfoOnlyUnderTheDisplayedFailedReadNeverUnderConsent() {
-        // The See more info affordance is tied to the FAILED branch actually
-        // displayed above it: the SIM consent note keeps it out even when a
-        // reason was captured, and the role-note branch carries none either.
+    fun moreInfoOnlyUnderTheDisplayedFailedRead() {
+        // The See more info affordance is tied to the FAILED branch displayed
+        // above it; the role note carries none.
         val guard = tab.substringAfter("readState == RecentsReadState.FAILED && readErrorReason != null")
-        assertTrue("the guard must tie More info to the displayed failure", guard.contains("explainSimCalls == null"))
         assertTrue(guard.contains("recents_read_error_more"))
         assertTrue(guard.contains("recents_read_error_detail"))
-
-        val consentBranch = tab
-            .substringAfter("explainSimCalls != null -> SimCallsHiddenNote(explainSimCalls)")
-            .substringBefore("readState == RecentsReadState.LOADING -> RecentsStateLoading()")
-        assertFalse("no More info under the SIM consent note", consentBranch.contains("recents_read_error_more"))
-
         val roleBranch = tab.substringAfter("callAccessNote != null -> Text(").substringBefore("else -> Text(")
         assertFalse("no More info under the role note", roleBranch.contains("recents_read_error_more"))
+        // #1644: with the phone role held nothing says that calls are hidden.
+        assertFalse(tab.contains("explainSimCalls"))
+        assertFalse(tab.contains("recents_sim_hidden"))
     }
 
     @Test

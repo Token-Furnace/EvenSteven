@@ -56,6 +56,7 @@ import org.evensteven.phone.messaging.ProviderMediaStore
 import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.RelayMessagePort
 import org.evensteven.phone.messaging.SipTextKept
+import org.evensteven.phone.messaging.UnsentTextNotices
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.TailscaleMonitor
@@ -468,6 +469,37 @@ class EvenStevenApp : Application() {
                 // Creating the list deletes drafts older than a week.
                 thread(name = "report-expiry") { runCatching { ReportDraftStore.of(this).list() } }
             }
+            // ES-PEI23: ScamCallCheck verdict consumer; only a suspicious verdict
+            // surfaces (other levels show nothing), bound to the ringing callId.
+            org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.listener =
+                object : org.evensteven.phone.screening.scamcallcheck.ScamCallCheckListener {
+                    override fun onLookupResult(
+                        callId: String,
+                        lookup: org.evensteven.phone.screening.scamcallcheck.ScamCallCheckLookup
+                    ) {
+                        if (!lookup.riskSuspicious) return
+                        val verdict = org.evensteven.phone.model.ScamCallCheckVerdict(
+                            riskLevel = "suspicious",
+                            reportCount = lookup.reportCount,
+                            canonicalUrl = lookup.canonicalLink.takeIf { it.isNotBlank() },
+                        )
+                        val carry = org.evensteven.phone.model.ScamCallCheckCarry(
+                            lifetimeToken = lookup.lifetimeToken,
+                            generation = lookup.lookupGeneration,
+                            resolvedLineKey = lookup.resolvedLineKey,
+                            callerIdentity = lookup.callerIdentityClass,
+                            consentGeneration = lookup.consentGeneration,
+                            consentLine = lookup.consentLine,
+                            digits = lookup.requestedDigits,
+                        )
+                        val coordinator = org.evensteven.phone.EvenStevenApp.instance.callCoordinator
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            coordinator.cellularCallManager.applyScamVerdict(callId, verdict, carry)
+                            coordinator.applyScamCallCheckVerdict(callId, verdict, carry)
+                        }
+                    }
+                    override fun onLookupUnavailable(callId: String) = Unit
+                }
         }
         // Issue #755 REDIRECT: screen-off is one of the 7.6 idle dimensions.
         ContextCompat.registerReceiver(
@@ -516,6 +548,7 @@ class EvenStevenApp : Application() {
             org.evensteven.phone.spamlist.SpamListRefreshJob.schedule(this, spamLists.lists.value.isNotEmpty())
             spamLists.refreshMissing()
         }
+        org.evensteven.phone.data.DialledSimNumbersTidyJob.schedule(this)
         simRepository = SimRepository(this)
         sipAccountRepository = SipAccountRepository(this)
         callLogRepository = UnifiedCallLogRepository(this, simRepository, sipAccountRepository)
@@ -721,6 +754,17 @@ class EvenStevenApp : Application() {
             counterJoinSplitSeam = CounterJoinSplitSeamAdapter(),
         )
         // #950: the decide path for a notice whose announce intent survived a crash (stored, never announced).
+        voipMessageRepository.unsentNotices = UnsentTextNotices(
+            openThread = { callCoordinator.activeMessageThreadKey },
+            // The main thread also opens and closes conversations, so no text is announced behind an open one.
+            later = { notice ->
+                Handler(Looper.getMainLooper()).post {
+                    runCatching(notice).onFailure { Log.w(TAG, "unsent text notice failed: ${it.javaClass.simpleName}") }
+                }
+            },
+            show = callCoordinator::announceUnsentMessage,
+            clear = { SipForegroundService.cancelUnsentMessageNotification(this, it.threadKey, it.id) },
+        )
         voipMessageRepository.pendingAnnounceSink = { message -> callCoordinator.announceIncomingMessage(message) }
         // #950: texts spooled while the app died were stored by this start; nobody
         // announced them, so wire the notice now and deliver what the start buffered.

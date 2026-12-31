@@ -36,10 +36,16 @@ native `GetStaticMethodID("hackVolumeOnStream", "(I)V")` must keep resolving;
 the native libraries are not rebuilt and stay byte-identical.
 
 `build-linphone-aar.py` takes the upstream AAR, compiles the patched source
-against its `classes.jar` + the compile SDK's `android.jar`, replaces exactly
-that class and `BuildConfig` (G.729, below) in `classes.jar`, and repacks the AAR with fixed entry order and
-timestamps (same inputs, same bytes). It refuses to write an AAR whose patched
-class still references `adjustStreamVolume` or `adjustSuggestedStreamVolume`.
+against its `classes.jar` + the compile SDK's `android.jar`, and repacks the AAR
+with fixed entry order and timestamps (same inputs, same bytes). Normal builds
+require one of the exact prebuilt AAR hashes in the script and add G.729 to
+`BuildConfig`. The F-Droid recipe opts into source-built mode and passes the
+SHA-256 of the one source-built AAR at the resolved Maven coordinate. That mode
+checks both recipe ABIs for ELF libraries and the G.729 encoder and decoder
+linked into `libmediastreamer2.so`. The source build has no separate G.729
+plugin; its `BuildConfig` must not try to load one and is preserved byte-for-byte.
+The patch still checks class/JNI members and rejects references to
+`adjustStreamVolume` or `adjustSuggestedStreamVolume`.
 
 `app/build.gradle.kts` (`patchLinphoneAar`) resolves the upstream AAR in the
 `linphoneUpstream` configuration, runs this script, and puts the repackaged AAR
@@ -68,8 +74,9 @@ mediastreamer2; both fit EvenSteven's GPL-3.0. Patents: the bcg729 README states
 that those covering the 1996 specification have expired.
 
 The F-Droid recipe deletes the prebuilt plugin and builds the SDK with
-`-DENABLE_G729=ON` instead. The x86_64 file is for emulators; packaging excludes
-that ABI from releases.
+`-DENABLE_G729=ON` instead. It applies the same malformed-payload guard to
+the pinned SDK decoder source before compiling. The x86_64 file is for
+emulators; packaging excludes that ABI from releases.
 
 To update: change the bcg729 commit in the script, create the new manifest in
 `scripts/pins/`, run the script with `--install`.
@@ -92,5 +99,7 @@ python3 linphone-patch/build-linphone-aar.py \
 ```
 
 The upstream AAR is the pinned Maven artifact (its POM declares no
-dependencies). The script prints the upstream sha256, an inputs fingerprint and
-the patched AAR sha256.
+dependencies). For an F-Droid source-built AAR, add `--source-built
+--expected-sha256 SHA256`, using the digest of the exact 5.5.52 Maven-local AAR
+copied by the recipe. The script prints the upstream sha256, an inputs
+fingerprint and the patched AAR sha256.

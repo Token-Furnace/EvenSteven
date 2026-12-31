@@ -30,5 +30,16 @@ int main(void)
           !strcmp(s, "sip:proxy.example.com;transport=tcp"));
     check("outbound too long is refused",
           outbound_uri_format(tiny, sizeof(tiny), "proxy.example.com", "tls") == -1);
+    check("hidden host with a number in front",
+          uri_host_is_anonymous("sip:+12025550143@anonymous.invalid") &&
+          uri_host_is_anonymous("sips:+12025550143@Anonymous.Invalid:5061;user=phone") &&
+          uri_host_is_anonymous("sip:+12025550143@anonymous.invalid.") &&
+          uri_host_is_anonymous("sip:anonymous.invalid"));
+    check("other hosts are not hidden",
+          !uri_host_is_anonymous(NULL) && !uri_host_is_anonymous("") &&
+          !uri_host_is_anonymous("sip:+12025550143@example.com") &&
+          !uri_host_is_anonymous("sip:anonymous.invalid@example.com") &&
+          !uri_host_is_anonymous("sip:+12025550143@anonymous.invalid.example.com") &&
+          !uri_host_is_anonymous("sip:+12025550143@anonymous.invalidx"));
     return fails ? 1 : 0;
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,7 +39,7 @@ internal data class ScreeningList(val rule: CallRule, val name: String)
 /** The rows of the screen, in display order. */
 internal fun perLineRules(spamLists: List<ScreeningList>): List<CallRule> =
     listOf(CallRule.HIDDEN, CallRule.SCAM_CODE, CallRule.COUNTRY, CallRule.NOT_CONTACT) +
-        spamLists.map { it.rule }
+        spamLists.map { it.rule } + LOOKUP_RULE
 
 /** One entry of the action list. [action] null means "same as all lines". */
 internal data class ActionOption(val action: CallAction?, val selected: Boolean)
@@ -59,8 +60,8 @@ internal fun actionOptions(
     // actionOn is what really applies: a stored choice that a lookup cannot have counts as off.
     val chosen = if (follows && own == null) null else ScreeningRules.actionOn(line, rule, actions)
     val possible = CallAction.entries.filter { action ->
-        // A lookup can only warn, see ScreeningActions.actionFor.
-        if (rule.isLookup) return@filter action == CallAction.OFF || action == CallAction.WARN
+        // Only "don't look up" next to "same as all lines": the main switch turns the lookup on.
+        if (rule.isLookup) return@filter action == CallAction.OFF
         !action.isSilent || !RingAccountKeys.isSim(line) || sdk >= Build.VERSION_CODES.Q || action == chosen
     }
     return (if (follows) listOf<CallAction?>(null) else emptyList<CallAction?>()).plus(possible)
@@ -84,12 +85,19 @@ private fun ruleTitle(rule: CallRule, spamLists: List<ScreeningList>): String = 
     CallRule.SCAM_CODE -> stringResource(R.string.screening_rule_scam)
     CallRule.COUNTRY -> stringResource(R.string.screening_rule_country)
     CallRule.NOT_CONTACT -> stringResource(R.string.screening_rule_not_contact)
+    LOOKUP_RULE -> stringResource(R.string.screening_lookup_title)
     else -> spamLists.firstOrNull { it.rule == rule }?.name.orEmpty()
 }
 
 @Composable
 private fun optionLabel(action: CallAction?, rule: CallRule, actions: ScreeningActions): String =
-    if (action != null) {
+    // A lookup has two choices: to follow all lines, which look up while the row shows, or to stay out.
+    if (rule.isLookup) {
+        stringResource(
+            if (action == CallAction.OFF) R.string.screening_lookup_action_off
+            else R.string.screening_lookup_action_warn
+        )
+    } else if (action != null) {
         stringResource(action.label)
     } else {
         stringResource(
@@ -159,7 +167,7 @@ internal fun ScreeningPerLineDialog(
                         )
                     }
                 }
-                items(rules, key = { it.key }) { rule ->
+                items(rules.filter { !it.isLookup || lookupRowShown(line, actions) }, key = { it.key }) { rule ->
                     val chosen = actionOptions(line, rule, actions).firstOrNull { it.selected }?.action
                     val note = when {
                         rule == CallRule.COUNTRY && allowedCountries.isEmpty() ->
@@ -169,7 +177,7 @@ internal fun ScreeningPerLineDialog(
                         rule.isSpamList -> stringResource(R.string.spam_lists_title)
                         else -> null
                     }
-                    Column(
+                    PerLineChoiceRow(
                         Modifier
                             .fillMaxWidth()
                             .clickable { editingKey = rule.key }
@@ -193,7 +201,7 @@ internal fun ScreeningPerLineDialog(
                 }
                 item(key = "tone") {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                    Column(
+                    PerLineChoiceRow(
                         Modifier
                             .fillMaxWidth()
                             .clickable(onClick = onPickTone)
@@ -212,7 +220,7 @@ internal fun ScreeningPerLineDialog(
         }
     }
 
-    rules.firstOrNull { it.key == editingKey }?.let { rule ->
+    rules.firstOrNull { it.key == editingKey && (!it.isLookup || lookupRowShown(line, actions)) }?.let { rule ->
         AlertDialog(
             onDismissRequest = { editingKey = null },
             title = { Text(ruleTitle(rule, spamLists)) },
@@ -247,5 +255,17 @@ internal fun ScreeningPerLineDialog(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun PerLineChoiceRow(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), content = content)
+        Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
     }
 }

@@ -352,6 +352,61 @@ private fun providerDetailText(item: MessageItemUi, detail: String): String = wh
     ProviderDetailKind.RAW -> detail
 }
 
+/** Every picture and video of one carrier message, in the order sent; the message stays one bubble with one id. */
+@Composable
+private fun CarrierMedia(messageId: String) {
+    val first = messageId.takeIf { it.startsWith("mms:") }?.substringAfterLast(':')?.toLongOrNull()?.takeIf { it > 0 } ?: return
+    val app = androidx.compose.ui.platform.LocalContext.current
+    val parts by androidx.compose.runtime.produceState(listOf(first), messageId) {
+        value = mediaParts(app, messageId).ifEmpty { listOf(first) }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        parts.forEach { part -> androidx.compose.runtime.key(part) { CarrierMediaPart(part, shownPixels(parts.size)) } }
+    }
+}
+
+@Composable
+private fun CarrierMediaPart(part: Long, maxSide: Int) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var viewerPart by remember(part) { mutableStateOf<Long?>(null) }
+    var decodeAttempted by remember(part) { mutableStateOf(false) }
+    val picture by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, part) {
+        val decoded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            decodeBoundedUri(ctx, android.net.Uri.parse("content://mms/part/$part"), maxSide)
+        }
+        value = decoded
+        decodeAttempted = true
+    }
+    val partInfoRes by androidx.compose.runtime.produceState<Pair<String?, Boolean>?>(null, part) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val ct = partInfo(ctx, part).first
+            ct to true
+        }
+    }
+    val partCt = partInfoRes?.first
+    val partInfoSettled = partInfoRes?.second == true
+    val videoPart = partCt?.startsWith("video/") == true
+    if (picture == null && decodeAttempted && partInfoSettled) {
+        if (videoPart) {
+            VideoAttachmentRow(part, partCt ?: "video/*", Modifier.testTag("message_video_attachment"))
+        } else {
+            PictureUnavailableRow(Modifier.testTag("message_picture_unavailable"))
+        }
+    } else {
+        picture?.let { bmp ->
+            androidx.compose.foundation.Image(
+                bitmap = bmp,
+                contentDescription = stringResource(R.string.messages_mms_picture_description, bmp.width, bmp.height),
+                Modifier
+                    .testTag(if (videoPart) "message_video_thumbnail" else "message_picture")
+                    .widthIn(max = 240.dp)
+                    .clickable { if (videoPart) openVideoPart(ctx, part, partCt ?: "video/*") else viewerPart = part },
+            )
+        }
+    }
+    viewerPart?.let { CarrierPictureViewerDialog(it) { viewerPart = null } }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
@@ -390,46 +445,7 @@ private fun MessageBubble(
                 )
         ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                item.id.takeIf { it.startsWith("mms:") }?.substringAfterLast(':')?.toLongOrNull()?.takeIf { it > 0 }?.let { part ->
-                    val ctx = androidx.compose.ui.platform.LocalContext.current
-                    var viewerPart by remember(part) { mutableStateOf<Long?>(null) }
-                    var decodeAttempted by remember(part) { mutableStateOf(false) }
-                    val picture by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, part) {
-                        val decoded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            decodeBoundedUri(ctx, android.net.Uri.parse("content://mms/part/$part"))
-                        }
-                        value = decoded
-                        decodeAttempted = true
-                    }
-                    val partInfoRes by androidx.compose.runtime.produceState<Pair<String?, Boolean>?>(null, part) {
-                        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            val ct = partInfo(ctx, part).first
-                            ct to true
-                        }
-                    }
-                    val partCt = partInfoRes?.first
-                    val partInfoSettled = partInfoRes?.second == true
-                    val videoPart = partCt?.startsWith("video/") == true
-                    if (picture == null && decodeAttempted && !item.id.endsWith(":pending") && partInfoSettled) {
-                        if (videoPart) {
-                            VideoAttachmentRow(part, partCt ?: "video/*", Modifier.testTag("message_video_attachment"))
-                        } else {
-                            PictureUnavailableRow(Modifier.testTag("message_picture_unavailable"))
-                        }
-                    } else {
-                        picture?.let { bmp ->
-                            androidx.compose.foundation.Image(
-                                bitmap = bmp,
-                                contentDescription = stringResource(R.string.messages_mms_picture_description, bmp.width, bmp.height),
-                                Modifier
-                                    .testTag(if (videoPart) "message_video_thumbnail" else "message_picture")
-                                    .widthIn(max = 240.dp)
-                                    .clickable { if (videoPart) openVideoPart(ctx, part, partCt ?: "video/*") else viewerPart = part },
-                            )
-                        }
-                    }
-                    viewerPart?.let { CarrierPictureViewerDialog(it) { viewerPart = null } }
-                }
+                CarrierMedia(item.id)
                 ProviderPictures(pictures)
                 // #747 whitespace-faithful bubbles: render the body verbatim
                 // whenever it holds any character (blank stays blank); never

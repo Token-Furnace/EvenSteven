@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -78,6 +79,14 @@ import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.sip.VideoCapabilityPolicy
 
 // ---------- SIP account editor ----------
+
+private val sipIdentifierKeyboard = KeyboardOptions(
+    capitalization = KeyboardCapitalization.None,
+    autoCorrectEnabled = false,
+    keyboardType = KeyboardType.Text,
+)
+private val sipHostKeyboard = sipIdentifierKeyboard.copy(keyboardType = KeyboardType.Uri)
+private val sipPasswordKeyboard = sipIdentifierKeyboard.copy(keyboardType = KeyboardType.Password)
 
 @Composable
 internal fun SipAccountEditorDialog(
@@ -131,6 +140,11 @@ internal fun SipAccountEditorDialog(
     // toggling the proxy off and on in a later edit restores it verbatim.
     var signalingProxyTls by remember(existing) { mutableStateOf(existing?.signalingProxyTls ?: false) }
     var showSignalingProxyPassword by remember { mutableStateOf(false) }
+    // #52/#53/#1634: proxy/relay connection is not finished; only the
+    // persisted (stored) value may be kept or turned off, never enabled anew.
+    val storedProxyEnabled = remember(existing) { existing?.signalingProxyType == SignalingProxyType.SOCKS5 }
+    val storedMediaRelayPolicy = remember(existing) { existing?.mediaRelayPolicy ?: MediaRelayPolicy.OFF }
+    var showProxyRelayContributorDialog by remember { mutableStateOf(false) }
     var useEmbeddedTailscale by remember(existing, embeddedTailscaleEnabled) {
         mutableStateOf(
             defaultUseEmbeddedTailscale(existing?.useEmbeddedTailscale, embeddedTailscaleEnabled)
@@ -315,6 +329,7 @@ internal fun SipAccountEditorDialog(
                 )
                 OutlinedTextField(
                     value = username,
+                    keyboardOptions = sipIdentifierKeyboard,
                     onValueChange = { username = it },
                     label = { Text(stringResource(R.string.username_hint)) },
                     singleLine = true,
@@ -322,6 +337,7 @@ internal fun SipAccountEditorDialog(
                 )
                 OutlinedTextField(
                     value = password,
+                    keyboardOptions = sipPasswordKeyboard,
                     onValueChange = { password = it },
                     label = { Text(stringResource(R.string.password_hint)) },
                     singleLine = true,
@@ -339,13 +355,14 @@ internal fun SipAccountEditorDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = domain,
+                        keyboardOptions = sipHostKeyboard,
                         onValueChange = {
                             domain = it
                             // Issue #1374: new account only, and only while
                             // the user has not picked a transport themselves;
                             // the port follows when the transport changes.
                             val result =
-                                domainTypingResult(existing, it, transportPicked, transport, port)
+                                domainTypingResult(existing, sipServerForSave(it), transportPicked, transport, port)
                             transport = result.transport
                             port = result.portText
                         },
@@ -434,7 +451,7 @@ internal fun SipAccountEditorDialog(
                 // the "Why no video?" info button; everyone else gets the
                 // switch (new accounts default OFF unless known-capable).
                 val videoPresentation = sipVideoControlPresentation(
-                    capability = VideoCapabilityPolicy.videoCapability(domain),
+                    capability = VideoCapabilityPolicy.videoCapability(sipServerForSave(domain)),
                     isNewAccount = existing == null,
                     storedVideoEnabled = existing?.videoEnabled ?: true,
                 )
@@ -502,12 +519,29 @@ internal fun SipAccountEditorDialog(
                                     )
                                 },
                                 onClick = {
-                                    mediaRelayPolicy = policy
                                     mediaRelayMenuExpanded = false
+                                    if (contributorSettingChangeAllowed(
+                                            storedMediaRelayPolicy,
+                                            policy,
+                                            MediaRelayPolicy.OFF
+                                        )
+                                    ) {
+                                        mediaRelayPolicy = policy
+                                    } else {
+                                        showProxyRelayContributorDialog = true
+                                    }
                                 }
                             )
                         }
                     }
+                }
+                if (storedMediaRelayPolicy == MediaRelayPolicy.OFF) {
+                    Text(
+                        text = stringResource(R.string.sip_engine_baresip_unavailable_option),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
                 }
                 if (showsTurnRelayFields(mediaRelayPolicy)) {
                     Text(
@@ -516,6 +550,7 @@ internal fun SipAccountEditorDialog(
                     )
                     OutlinedTextField(
                         value = turnRelayHost,
+                        keyboardOptions = sipHostKeyboard,
                         onValueChange = { turnRelayHost = it },
                         label = { Text(stringResource(R.string.turn_relay_host_hint)) },
                         singleLine = true,
@@ -532,6 +567,7 @@ internal fun SipAccountEditorDialog(
                         )
                         OutlinedTextField(
                             value = turnRelayUsername,
+                            keyboardOptions = sipIdentifierKeyboard,
                             onValueChange = { turnRelayUsername = it },
                             label = { Text(stringResource(R.string.turn_relay_username_hint)) },
                             singleLine = true,
@@ -540,6 +576,7 @@ internal fun SipAccountEditorDialog(
                     }
                     OutlinedTextField(
                         value = turnRelayPassword,
+                        keyboardOptions = sipPasswordKeyboard,
                         onValueChange = { turnRelayPassword = it },
                         label = { Text(stringResource(R.string.turn_relay_password_hint)) },
                         singleLine = true,
@@ -570,6 +607,7 @@ internal fun SipAccountEditorDialog(
                     )
                     OutlinedTextField(
                         value = turnRelayRealm,
+                        keyboardOptions = sipIdentifierKeyboard,
                         onValueChange = { turnRelayRealm = it },
                         label = { Text(stringResource(R.string.turn_relay_realm_hint)) },
                         singleLine = true,
@@ -597,6 +635,7 @@ internal fun SipAccountEditorDialog(
 
                 OutlinedTextField(
                     value = authUsername,
+                    keyboardOptions = sipIdentifierKeyboard,
                     onValueChange = { authUsername = it },
                     label = { Text(stringResource(R.string.auth_user_hint)) },
                     singleLine = true,
@@ -604,6 +643,7 @@ internal fun SipAccountEditorDialog(
                 )
                 OutlinedTextField(
                     value = outboundProxy,
+                    keyboardOptions = sipHostKeyboard,
                     onValueChange = { outboundProxy = it },
                     label = { Text(stringResource(R.string.outbound_proxy_hint)) },
                     singleLine = true,
@@ -613,11 +653,26 @@ internal fun SipAccountEditorDialog(
                     title = stringResource(R.string.sip_signaling_proxy_title),
                     subtitle = stringResource(R.string.sip_signaling_proxy_subtitle),
                     checked = signalingProxyEnabled,
-                    onCheckedChange = { signalingProxyEnabled = it }
+                    onCheckedChange = { requested ->
+                        if (contributorSettingChangeAllowed(storedProxyEnabled, requested, false)) {
+                            signalingProxyEnabled = requested
+                        } else {
+                            showProxyRelayContributorDialog = true
+                        }
+                    }
                 )
+                if (!storedProxyEnabled) {
+                    Text(
+                        text = stringResource(R.string.sip_engine_baresip_unavailable_option),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                }
                 if (signalingProxyEnabled) {
                     OutlinedTextField(
                         value = signalingProxyHost,
+                        keyboardOptions = sipHostKeyboard,
                         onValueChange = { signalingProxyHost = it },
                         label = { Text(stringResource(R.string.sip_signaling_proxy_host_hint)) },
                         singleLine = true,
@@ -634,6 +689,7 @@ internal fun SipAccountEditorDialog(
                         )
                         OutlinedTextField(
                             value = signalingProxyUsername,
+                            keyboardOptions = sipIdentifierKeyboard,
                             onValueChange = { signalingProxyUsername = it },
                             label = { Text(stringResource(R.string.sip_signaling_proxy_username_hint)) },
                             singleLine = true,
@@ -642,6 +698,7 @@ internal fun SipAccountEditorDialog(
                     }
                     OutlinedTextField(
                         value = signalingProxyPassword,
+                        keyboardOptions = sipPasswordKeyboard,
                         onValueChange = { signalingProxyPassword = it },
                         label = { Text(stringResource(R.string.password_hint)) },
                         singleLine = true,
@@ -717,7 +774,7 @@ internal fun SipAccountEditorDialog(
                     // #750 Part B: video-unsupported providers always save OFF;
                     // everyone else saves the switch state.
                     val videoAtSave = sipVideoControlPresentation(
-                        capability = VideoCapabilityPolicy.videoCapability(domain),
+                        capability = VideoCapabilityPolicy.videoCapability(sipServerForSave(domain)),
                         isNewAccount = existing == null,
                         storedVideoEnabled = existing?.videoEnabled ?: true,
                     )
@@ -727,12 +784,9 @@ internal fun SipAccountEditorDialog(
                         password = "",
                         domain = ""
                     )).copy(
-                        displayName = effectiveSipDisplayName(displayName, domain),
+                        displayName = effectiveSipDisplayName(displayName, sipServerForSave(domain)),
                         callerIdName = sanitizeCallerIdName(callerIdName),
-                        username = username.trim(),
                         authUsername = authUsername.trim(),
-                        password = password,
-                        domain = domain.trim(),
                         port = parsedPort,
                         outboundProxy = outboundProxy.trim(),
                         signalingProxyType = signalingProxyTypeForSave(signalingProxyEnabled),
@@ -762,7 +816,7 @@ internal fun SipAccountEditorDialog(
                         turnRelayTransport = turnRelayTransport,
                         videoEnabled = if (videoAtSave.showCheckbox) videoEnabledState else videoAtSave.savedVideoEnabled
                     )
-                    onSave(acc)
+                    onSave(acc.withSipLogin(username, password, domain))
                 }
             ) {
                 Text(stringResource(R.string.save))
@@ -775,11 +829,22 @@ internal fun SipAccountEditorDialog(
         }
     )
 
+    // #52/#53/#1634: proxy (SOCKS5) and relay (TURN) are not finished;
+    // turning them on shows the contributor popup and leaves the setting off.
+    if (showProxyRelayContributorDialog) {
+        ContributorUnavailableDialog(
+            title = stringResource(R.string.sip_proxy_relay_unavailable_title),
+            message = stringResource(R.string.sip_proxy_relay_unavailable_message),
+            issueUrl = PROXY_RELAY_CONTRIBUTOR_ISSUE_URL,
+            onDismiss = { showProxyRelayContributorDialog = false }
+        )
+    }
+
     // Issue #750 Part B: "Why no video?" sheet for providers recorded as
     // video-unsupported (voip.ms today). The ONLY place the no-video notice
     // lives; no e-mail anywhere — copy switches to the provider's portal.
     if (showVideoInfo) {
-        val providerName = unsupportedVideoProviderName(domain)
+        val providerName = unsupportedVideoProviderName(sipServerForSave(domain))
         val recordedAnswer = recordedVideoRejectionAnswer()
         val supportMessage = stringResource(
             R.string.sip_video_support_message,

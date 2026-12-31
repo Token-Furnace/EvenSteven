@@ -53,7 +53,7 @@ class RecentRowFailureReasonTest {
         rec.failureFields?.let { fields ->
             CallFailureDisplay.lines(
                 fields, rec.transportType,
-                CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found")
+                CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found", "The line is busy")
             ).let { it.main to it.small }
         } ?: Pair(null, null)
 

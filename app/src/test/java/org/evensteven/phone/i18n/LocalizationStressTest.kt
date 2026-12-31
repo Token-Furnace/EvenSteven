@@ -45,14 +45,36 @@ class LocalizationStressTest {
         val resDir = locateResDir()
         assertTrue("Could not find app/src/main/res at ${resDir.absolutePath}", resDir.isDirectory)
 
-        val baseStrings = parseStringsXml(File(resDir, "values/strings.xml"))
+        // #958, #1654, #1644 and #1507 ship in English only for v1.2.0 (Shri's decision).
+        val englishOnly = setOf(
+            "spam_chip_headline", "spam_chip_attribution",
+            "screening_lookup_title",
+            "screening_lookup_subtitle",
+            "screening_lookup_consent_title",
+            "screening_lookup_consent_when",
+            "screening_lookup_consent_ip",
+            "screening_lookup_consent_time",
+            "screening_lookup_consent_app",
+            "screening_lookup_consent_retention",
+            "screening_lookup_consent_lines",
+            "screening_lookup_consent_warns",
+            "screening_lookup_turn_on",
+            "screening_lookup_action_off",
+            "screening_lookup_action_warn",
+            "channel_network_change", "notif_network_change_title", "notif_network_change_text",
+            "role_held_both_title", "role_held_both_body",
+            "role_held_calls_title", "role_held_calls_body",
+            "role_held_texts_title", "role_held_texts_body",
+            "setup_texts_title", "setup_texts_body", "setup_texts_instructions",
+        )
+        val baseStrings = parseStringsXml(File(resDir, "values/strings.xml")) - englishOnly
         assertTrue("Base strings.xml must have keys", baseStrings.size >= 100)
 
         for (folder in requiredLocaleFolders) {
             val file = File(resDir, "$folder/strings.xml")
             assertTrue("Missing locale file: $folder/strings.xml", file.isFile)
 
-            val localeStrings = parseStringsXml(file)
+            val localeStrings = parseStringsXml(file) - englishOnly
             assertEquals("String inventory for $folder", baseStrings.keys, localeStrings.keys)
 
             for ((key, baseValue) in baseStrings) {

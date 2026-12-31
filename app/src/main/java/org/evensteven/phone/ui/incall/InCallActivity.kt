@@ -1,6 +1,8 @@
 package org.evensteven.phone.ui.incall
 
 import android.Manifest
+import android.app.KeyguardManager
+import android.net.Uri
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -56,7 +58,9 @@ import org.evensteven.phone.R
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.openSpamPageIfCurrent
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
@@ -83,9 +87,36 @@ class InCallActivity : ComponentActivity() {
     private var proximityWakeLock: PowerManager.WakeLock? = null
     // #1221: set by the call screen; onResume bumps it so the mic notice re-reads RECORD_AUDIO.
     private var micRecheckBump: (() -> Unit)? = null
+    // #1221 reopen: host-side outcome of the mid-call-grant capture reopen for
+    // the notice gate (null = no grant handled yet; PENDING keeps the notice
+    // until the outcome is known). Read by the root decision on every recheck
+    // tick, which recomposes with the fresh value.
+    private var micReopenOutcome: MicReopenOutcome? = null
+    // #1249 F1: the outcome belongs to the call whose grant produced it (stored
+    // next to it); a refused outcome from another call must never gate this one.
+    private var micReopenOutcomeCallId: String? = null
+    // #1249mic words: exact refusal reason behind a refused reopen (the card's
+    // small line shows it exactly, e.g. SDK_ERROR); null = invoked or dead-flow.
+    // #1221 reopen: last observed RECORD_AUDIO verdict for grant-transition
+    // detection (false->true only); initialized at onCreate so a call answered
+    // with the permission already in place never re-opens on resume.
+    private var micGrantedPrev: Boolean = false
+    // #1249 F2: verdict snapshot at the last app-leaving pause, so a boundary
+    // recheck on return can see a revoke+regrant that happened while away
+    // (verdict equal on both sides cannot prove continuity by itself).
+    private var micGrantedPauseSnapshot: Boolean? = null
+    // #1249mic P2: a dialog grant consumed by the permission result before
+    // onResume must survive the resume boundary recheck (same grant, one engine
+    // reopen); cleared when the loss is observed again or after the resume pass.
+    private var micGrantConsumedByResult = false
+    // #1249mic P2 edge: set only when the seam actually invoked the engine reopen
+    // (an ineligible call at grant time must not mark consumption).
+    private var micGrantReopenConsumed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        micGrantedPrev =
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         // #834 D3: even if the task ever joins another one again, the Recents
         // overview must never render this screen (#846 card would leak call UI
         // and captions). FLAG_SECURE blanks every snapshot/thumbnail path the
@@ -117,6 +148,8 @@ class InCallActivity : ComponentActivity() {
             val actualAudioRoutes by app.callCoordinator.actualAudioRoutes.collectAsState()
             val callNotice by app.callCoordinator.lastCallError.collectAsState()
             val callFailure by app.callCoordinator.lastCallFailure.collectAsState()
+            val btHeadsetNotice by app.callCoordinator.bluetoothHeadsetNotice.collectAsState()
+            val btHeadsetStatus by app.callCoordinator.bluetoothHeadsetStatus.collectAsState()
             val hostContext = androidx.compose.ui.platform.LocalContext.current
             val recordAudioGrantedNow =
                 ContextCompat.checkSelfPermission(hostContext, Manifest.permission.RECORD_AUDIO) ==
@@ -126,6 +159,21 @@ class InCallActivity : ComponentActivity() {
             // recording promptly instead of leaving it running unpermitted.
             LaunchedEffect(recordAudioGrantedNow, sipRecordingActive) {
                 app.callCoordinator.reconcileRecordingPermission(recordAudioGrantedNow)
+            }
+            // #1221 reopen: permission loss observed again forgets the per-call
+            // reopen cache and outcome, so a revoke->grant cycle re-opens once
+            // more instead of replaying the cached refusal.
+            LaunchedEffect(recordAudioGrantedNow) {
+                if (!recordAudioGrantedNow) {
+                    val live = app.callCoordinator.callState.value.primaryCall
+                    live?.callId?.let { app.callCoordinator.micReopenReset(it) }
+                    this@InCallActivity.micReopenOutcome = null
+                    this@InCallActivity.micReopenOutcomeCallId = null
+                    this@InCallActivity.micGrantedPrev = false
+                    // #1249mic P2: observed loss is a distinct grant cycle - the
+                    // consumed-dialog-grant guard must not suppress its reopen.
+                    this@InCallActivity.micGrantConsumedByResult = false
+                }
             }
             // #1221: the mic-missing notice re-reads RECORD_AUDIO on every
             // permission result and on resume; the tick makes those rechecks
@@ -140,6 +188,23 @@ class InCallActivity : ComponentActivity() {
                 // whether the connected engine capture re-opens is not proven
                 // here; wording promises the permission, never live mic.
                 org.evensteven.phone.service.SipForegroundService.onAppVisible(this@InCallActivity)
+                // #1221 reopen: if this result granted RECORD_AUDIO while a SIP
+                // call is live, re-initialize capture on the RUNNING call before
+                // the notice may clear (Option A) or keep the honest persisted
+                // state (Option B on refusal).
+                val grantWasDeniedBefore = !micGrantedPrev
+                micGrantReopenSeam()
+                // #1249mic P2: remember a dialog grant this result actually
+                // consumed (marker flipped false->true AND the engine reopen was
+                // invoked) so the resume boundary recheck cannot erase it as a
+                // boundary flip of the same grant (ActivityResult can arrive
+                // before onResume). An ineligible call at grant time never marks
+                // consumption: the resume seam must still reopen once the call
+                // is live.
+                if (grantWasDeniedBefore && micGrantedPrev && micGrantReopenConsumed) {
+                    micGrantConsumedByResult = true
+                }
+                micGrantReopenConsumed = false
             })
             // #1221: read at ROOT scope. The screen content lambda is
             // non-restartable; a tick read inside it subscribes only the
@@ -147,6 +212,10 @@ class InCallActivity : ComponentActivity() {
             // permission verdict. Reading here invalidates the root scope, so
             // a bump re-executes the root checkSelfPermission read fresh.
             val micRecheckArmed = micRecheckTick.value >= 0
+            // #1249mic: the reopen sound-count watch state, read at ROOT scope
+            // the same way: a resolution (PROVEN/DEAD) re-executes the root read
+            // fresh so the notice decisions below never see a stale flow.
+            val micReopenFlowState by app.callCoordinator.micReopenFlow.collectAsState()
             var showRecordingConsent by remember { mutableStateOf(false) }
             // #489 W2: base seen host (PixelInCallScreen registers the
             // dialog-rich top host while a call is shown).
@@ -291,6 +360,20 @@ class InCallActivity : ComponentActivity() {
                     }
                 }
             }
+            // #1249 F1: the reopen outcome belongs to one call; when the primary
+            // call ID changes the stored outcome (refused during the previous
+            // call) must not gate the new one.
+            LaunchedEffect(primary?.callId) {
+                if (micReopenOutcomeCallId != null && primary?.callId != micReopenOutcomeCallId) {
+                    val previous = micReopenOutcomeCallId
+                    micReopenOutcome = null
+                    micReopenOutcomeCallId = null
+                    // #1249mic3 new-call reset: the previous call's reopen watch,
+                    // cached refusal and flow state must not card or suppress the
+                    // new call (stale DEAD/UNRESOLVED flow included).
+                    EvenStevenApp.instance.callCoordinator.micReopenReset(previous!!)
+                }
+            }
 
             CallOrientationEffect(this@InCallActivity, InCallLogic.showVideoStage(primary))
 
@@ -361,6 +444,7 @@ class InCallActivity : ComponentActivity() {
                     val videoTileAllowed = primary.localVideoEnabled || pinnedCanVideo
                     PixelInCallScreen(
                         call = primary,
+                        onOpenSpamPage = { page -> openSpamPage(primary, page) },
                         videoTileAllowed = videoTileAllowed,
                         answerVideoAllowed = pinnedCanVideo,
                         upgradeAcceptAllowed = pinnedCanVideo,
@@ -604,8 +688,24 @@ class InCallActivity : ComponentActivity() {
                         // answered/active without RECORD_AUDIO, regardless of
                         // direction; micShown re-reads the live permission on
                         // every recheck tick (grant mid-call clears it).
-                        showMicNotice = MicNoticeDecisions.showsMicNotice(primary, recordAudioGrantedNow) &&
-                            micRecheckArmed,
+                        showMicNotice = MicNoticeDecisions.showsMicNotice(
+                                primary, recordAudioGrantedNow, micReopenOutcomeFor(primary), micReopenFlowState
+                            ) && micRecheckArmed,
+                        showMicAllowedDead = MicNoticeDecisions.showsAllowedDeadNotice(
+                            primary,
+                            recordAudioGrantedNow,
+                            micReopenOutcomeFor(primary),
+                            micReopenFlowState,
+                            refusal = primary?.callId?.let { app.callCoordinator.micReopenRefusalForCall(it) },
+                            soundAdvancing = primary?.callId?.let { app.callCoordinator.micCaptureAdvancing(it) } ?: false
+                        ),
+                        micDeadReasonLine = primary?.callId?.let { callId ->
+                            app.callCoordinator.micReopenRefusalForCall(callId)?.name ?: ""
+                        } ?: "",
+                        micDeadMoreReason = primary?.callId?.let { callId ->
+                            app.callCoordinator.micReopenRefusalForCall(callId)?.name
+                                ?: getString(R.string.mic_allowed_dead_reason_nosound)
+                        } ?: getString(R.string.mic_allowed_dead_reason_nosound),
                         onAllowMic = {
                             // #1221 Allow button: the #981 permission-or-app-info
                             // seam requests RECORD_AUDIO; a denial Android will not
@@ -616,6 +716,21 @@ class InCallActivity : ComponentActivity() {
                             // always runs first and the result decides — the same
                             // flow PermissionOrAppInfo already proves.
                             micAllow(arrayOf(Manifest.permission.RECORD_AUDIO))
+                        },
+                        btHeadsetNotice = btHeadsetNotice,
+                        btHeadsetStatus = btHeadsetStatus,
+                        tryHeadsetAllowed = app.callCoordinator.bluetoothHeadsetTryAllowed(),
+                        onTryHeadset = {
+                            val current = currentPrimary
+                            if (current != null &&
+                                primary.transportType == CallTransportType.SIP &&
+                                InCallLogic.isCurrentCall(
+                                    primary.callId, primary.transportType,
+                                    current.callId, current.transportType
+                                )
+                            ) {
+                                app.callCoordinator.tryBluetoothHeadset()
+                            }
                         },
                         // Not when captions are off, for all calls or by the slow-phone choice.
                         noCaptions = noCaptionsReasons[primary.callId]?.takeIf {
@@ -713,6 +828,35 @@ class InCallActivity : ComponentActivity() {
         }
     }
 
+    /** A browser launch belongs to the original ringing call, even after an unlock prompt. */
+    private fun openSpamPage(call: UnifiedCallInfo, page: String) {
+        fun openIfRinging() {
+            if (isFinishing || isDestroyed) return
+            val coordinator = EvenStevenApp.instance.callCoordinator
+            call.openSpamPageIfCurrent(
+                page, coordinator.callState.value.primaryCall,
+                coordinator.cellularCallManager::spamPagePresentation,
+            ) { url ->
+                // Keep the call on the back stack even if no browser can open the page.
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
+                } catch (_: android.content.ActivityNotFoundException) {
+                    return@openSpamPageIfCurrent
+                } catch (_: SecurityException) {
+                    return@openSpamPageIfCurrent
+                }
+            }
+        }
+        val lock = getSystemService(KeyguardManager::class.java)
+        if (lock?.isKeyguardLocked == true) {
+            lock.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+                override fun onDismissSucceeded() = openIfRinging()
+            })
+        } else {
+            openIfRinging()
+        }
+    }
+
     // #967: while this screen is up the ringing call needs no heads-up banner.
     override fun onStart() {
         super.onStart()
@@ -724,6 +868,15 @@ class InCallActivity : ComponentActivity() {
         super.onStop()
     }
 
+    // #1249 F2: snapshot the verdict when leaving, so the return recheck can see
+    // a boundary flip that happened while away (revoke before/during the leave).
+    override fun onPause() {
+        super.onPause()
+        micGrantedPauseSnapshot =
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+    }
+
     override fun onResume() {
         super.onResume()
         org.evensteven.phone.service.SipForegroundService.onAppVisible(this)
@@ -731,6 +884,91 @@ class InCallActivity : ComponentActivity() {
         // re-read the permission here (notice clears, FGS type re-asserted by
         // onAppVisible above).
         micRecheckBump?.invoke()
+        // #1249 F2: the away interval cannot prove the permission stayed granted
+        // throughout; recheck the boundary before the seam may skip on the
+        // previous-grant marker (revoke+regrant while away must reopen once more).
+        micGrantResumeRecheck()
+        // #1221 reopen: a grant while away (App info / settings) with a live SIP
+        // call re-initializes capture on the RUNNING call too; the coordinator
+        // cache makes this exactly-once per grant even when onResult already
+        // handled the same grant.
+        micGrantReopenSeam()
+        // #1249mic P2: the resume pass consumed (or skipped past) the grant
+        // seam; the consumed-dialog-grant guard must not outlive this pass.
+        micGrantConsumedByResult = false
+    }
+
+    /**
+     * #1221 reopen seam: RECORD_AUDIO is granted right now — if a SIP call is
+     * live (answering/active/held), rebuild capture on the RUNNING call before
+     * the notice may clear. Wording honesty (#1249mic2): nothing clears or
+     * claims sound on Invoked alone — [Invoked] arms the host-side sound-count
+     * watch and the notice clears only after microphone sound was counted
+     * (flow PROVEN); [Refused] or a dead flow keeps the honest silent-safe
+     * Option-B state instead. Without a live SIP call nothing is invoked (no
+     * engine call, no notice state).
+     */
+    private fun micGrantReopenSeam() {
+        micGrantReopenConsumed = false
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            micGrantedPrev = false
+            return
+        }
+        // only a false->true transition re-opens: a call answered with the
+        // permission already in place must not restart capture on resume
+        // (control); revoke->grant cycles re-enter through the false side.
+        if (micGrantedPrev == true) return
+        micGrantedPrev = true
+        val primary = EvenStevenApp.instance.callCoordinator.callState.value.primaryCall ?: return
+        if (primary.transportType != CallTransportType.SIP) return
+        if (primary.phase !in setOf(CallPhase.CONNECTING, CallPhase.ACTIVE, CallPhase.ON_HOLD)) return
+        micReopenOutcomeCallId = primary.callId
+        micReopenOutcome = MicReopenOutcome.PENDING
+        micGrantReopenConsumed = true
+        val result = EvenStevenApp.instance.callCoordinator.reopenMicCaptureOnGrant(primary.callId)
+        micReopenOutcome = MicReopenOutcome.from(result)
+        micRecheckBump?.invoke()
+    }
+
+    // #1249 F1: the stored reopen outcome gates only the call it belongs to.
+    private fun micReopenOutcomeFor(primary: UnifiedCallInfo?): MicReopenOutcome? =
+        micReopenOutcome.takeIf { micReopenOutcomeCallId == primary?.callId }
+
+    /**
+     * #1249 F2: recheck the permission boundary across the away interval before
+     * the grant seam may skip on the previous-grant marker. A verdict flip while
+     * away (either side) forgets the per-call reopen cache and the marker exactly
+     * like an observed loss would; equal verdicts cannot prove continuity, so a
+     * Settings/App-info leave invalidates the marker instead of skipping a
+     * revoked interval (control stays for plain background/resume cycles).
+     */
+    private fun micGrantResumeRecheck() {
+        val snapshot = micGrantedPauseSnapshot ?: return
+        micGrantedPauseSnapshot = null
+        val fresh =
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        val live = EvenStevenApp.instance.callCoordinator.callState.value.primaryCall
+        val forget =
+            live?.takeIf { it.transportType == CallTransportType.SIP }?.callId
+        val settingsLeave = org.evensteven.phone.ui.MicGrantLeaveWatch.takeArmed()
+        if (fresh && fresh == snapshot && !settingsLeave) return
+        // #1249mic P2: the permission result may consume the dialog grant before
+        // onResume; the same grant's denied->granted flip must not reset its
+        // exactly-once marker or the resume seam re-opens capture twice for one
+        // grant (two rebuilds, duplicated mic_reopen log). A distinct
+        // revoke+regrant keeps reopening once more (flag cleared on observed
+        // loss; a Settings/App-info leave still invalidates).
+        if (fresh && snapshot == false && micGrantConsumedByResult && !settingsLeave) {
+            micGrantConsumedByResult = false
+            return
+        }
+        micGrantedPrev = false
+        micReopenOutcome = null
+        micReopenOutcomeCallId = null
+        forget?.let { EvenStevenApp.instance.callCoordinator.micReopenReset(it) }
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -1,6 +1,7 @@
 """F-Droid recipe/CI validator tests. Synthetic mutated trees in tmp only."""
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -20,8 +21,11 @@ def make_tree(dst):
         ("fdroid", REAL / "fdroid/org.evensteven.phone.yml"),
         ("app", REAL / "app/build.gradle.kts"),
         ("engine-linphone", REAL / "engine-linphone/build.gradle.kts"),
+        ("gradle", REAL / "gradle/libs.versions.toml"),
+        ("tailscale-bridge", REAL / "tailscale-bridge/go.mod"),
         (".github/workflows", REAL / ".github/workflows/android-ci.yml"),
         ("scripts", REAL / "scripts/build-tailscale-bridge.sh"),
+        ("linphone-patch/msbcg729", REAL / "linphone-patch/msbcg729/g729-payload-guard.patch"),
     ]:
         (dst / sub).mkdir(parents=True, exist_ok=True)
         shutil.copy(src, dst / sub / src.name)
@@ -100,13 +104,215 @@ class PositiveTests(Case):
         self.assertEqual(ok.returncode, 0, ok.stderr)
         json.loads(ok.stdout)
 
+    def test_recipe_maven_redirect_keeps_group_filter(self):
+        recipe = (REAL / "fdroid/org.evensteven.phone.yml").read_text()
+        lines = recipe.splitlines()
+        index = next(i for i, line in enumerate(lines)
+                     if line.startswith("      - sed -i '/^        maven {$/"))
+        command = lines[index][8:] + " " + lines[index + 1].strip()
+        prefix = "sed -i '"
+        suffix = "' ../settings.gradle.kts"
+        self.assertTrue(command.startswith(prefix) and command.endswith(suffix), command)
+        expression = command[len(prefix) : -len(suffix)]
+        original = (REAL / "settings.gradle.kts").read_text()
+
+        def transformed(sed_expression):
+            result = subprocess.run(
+                ["sed", "-e", sed_expression],
+                input=original,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            return result.stdout
+
+        actual = transformed(expression)
+        self.assertIn("        mavenLocal {\n            content {", actual)
+        self.assertIn('includeGroupByRegex("org\\\\.linphone.*")', actual)
+        self.assertNotIn("download.linphone.org/maven_repository/", actual)
+
+        malformed = transformed(expression.replace("mavenLocal {", "mavenLocal()"))
+        self.assertNotEqual(malformed, actual)
+        self.assertNotIn("        mavenLocal {\n            content {", malformed)
+
+    def test_tag_filter_accepts_stable_and_rejects_alpha(self):
+        recipe = (REAL / "fdroid/org.evensteven.phone.yml").read_text()
+        mode = re.search(r"(?m)^UpdateCheckMode:\s+Tags\s+(.+)$", recipe)
+        self.assertIsNotNone(mode)
+        pattern = mode.group(1)
+        self.assertIsNotNone(re.fullmatch(pattern, "v1.2.0"))
+        self.assertIsNotNone(re.fullmatch(pattern, "v1.2.0-alpha.1"))
+        self.assertIsNone(re.fullmatch(pattern, "v1.2.0-alpha.2"))
+        self.assertIsNone(re.fullmatch(pattern, "v1.2.0-beta.1"))
+
+    def test_linphone_build_logs_only_failure_tail_and_preserves_status(self):
+        recipe = (REAL / "fdroid/org.evensteven.phone.yml").read_text()
+        lines = recipe.splitlines()
+        build_line = next(
+            index
+            for index, line in enumerate(lines)
+            if line.startswith("      - cmake --build build-android --parallel 6 ")
+        )
+        command = lines[build_line].strip()[2:] + " " + lines[build_line + 1].strip()
+        with tempfile.TemporaryDirectory() as tmp:
+            build_dir = Path(tmp) / "build-android"
+            build_dir.mkdir()
+            success = command.replace(
+                "cmake --build build-android --parallel 6", "printf 'success\\n'"
+            )
+            ok = subprocess.run(
+                ["bash", "-c", success], cwd=build_dir.parent, capture_output=True, text=True
+            )
+            self.assertEqual(ok.returncode, 0, ok.stderr)
+            self.assertEqual(ok.stdout, "")
+            self.assertEqual((build_dir / "compile.log").read_text(), "success\n")
+
+            failing = command.replace(
+                "cmake --build build-android --parallel 6",
+                "python3 -c 'import sys; [print(f\"line {i}\") for i in range(1, 121)]; sys.exit(23)'",
+            )
+            failed = subprocess.run(
+                ["bash", "-c", failing], cwd=build_dir.parent, capture_output=True, text=True
+            )
+            self.assertEqual(failed.returncode, 23, failed.stderr)
+            self.assertEqual(len(failed.stdout.splitlines()), 100)
+            self.assertNotIn("line 20", failed.stdout)
+            self.assertIn("line 21", failed.stdout)
+            self.assertIn("line 120", failed.stdout)
+
+    def test_linphone_log_validator_accepts_matching_shell_status_name(self):
+        recipe_path = self.root / "fdroid/org.evensteven.phone.yml"
+        recipe = recipe_path.read_text()
+        self.assertIn('rc=$?; tail -n 100 build-android/compile.log; exit "$rc";', recipe)
+        recipe_path.write_text(
+            recipe.replace(
+                'rc=$?; tail -n 100 build-android/compile.log; exit "$rc";',
+                'build_status=$?; tail -n 100 build-android/compile.log; exit "$build_status";',
+            )
+        )
+        result = validate(self.root)
+        check = next(
+            c for c in result["checks"]
+            if c["check"] == "linphone_build_logs_bounded_on_failure"
+        )
+        self.assertTrue(check["ok"], check)
+
+    def test_fdroid_ndk_path_removal_is_guarded(self):
+        recipe = (REAL / "fdroid/org.evensteven.phone.yml").read_text()
+        commands = [
+            line.strip()[2:]
+            for line in recipe.splitlines()
+            if line.startswith("      - ") and "ndkPath = ndkHome" in line
+        ]
+        self.assertEqual(len(commands), 3)
+        source = (REAL / "app/build.gradle.kts").read_text()
+        self.assertEqual(source.count("            ndkPath = ndkHome"), 1)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gradle = root / "build.gradle.kts"
+            gradle.write_text(source)
+            result = subprocess.run(
+                ["bash", "-e", "-c", "; ".join(commands)], cwd=root, capture_output=True, text=True
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            edited = gradle.read_text()
+            self.assertNotIn("            ndkPath = ndkHome", edited)
+            self.assertIn("if (!revision.isNullOrBlank()) ndkVersion = revision", edited)
+
+            gradle.write_text(source.replace("            ndkPath = ndkHome", "            ndkPath = otherHome"))
+            drift = subprocess.run(
+                ["bash", "-e", "-c", commands[0]], cwd=root, capture_output=True, text=True
+            )
+            self.assertNotEqual(drift.returncode, 0)
+            self.assertIn("ndkPath = otherHome", gradle.read_text())
+
+
+class ReleaseChecks(Case):
+    def setUp(self):
+        super().setUp()
+        for args in (("init", "-q"), ("config", "user.name", "Fixture"),
+                     ("config", "user.email", "fixture@example.invalid"),
+                     ("add", "."), ("commit", "-qm", "baseline")):
+            subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True)
+
+    def candidate(self, bump, changelog=False):
+        name, code = validate(self.root)["gradle_version"]
+        code = int(code)
+        new = code + bump
+        recipe = "fdroid/org.evensteven.phone.yml"
+        self.mutate("app/build.gradle.kts", f'versionName = "{name}"', 'versionName = "9.9.9"')
+        self.mutate(recipe, f"versionName: {name}", "versionName: 9.9.9")
+        self.mutate(recipe, f"CurrentVersion: {name}", "CurrentVersion: 9.9.9")
+        if bump:
+            self.mutate("app/build.gradle.kts", f"versionCode = {code}", f"versionCode = {new}")
+            self.mutate(recipe, f"versionCode: {code}", f"versionCode: {new}")
+            self.mutate(recipe, f"CurrentVersionCode: {code}", f"CurrentVersionCode: {new}")
+        if changelog:
+            notes = self.root / f"fastlane/metadata/android/en-US/changelogs/{new}.txt"
+            notes.parent.mkdir(parents=True, exist_ok=True)
+            notes.write_text("Release notes\n")
+        return validate(self.root, release_check=True, base_ref="HEAD")
+
+    def test_release_requires_bump_and_changelog_before_tag(self):
+        result = self.candidate(0)
+        failed = {c["check"] for c in result["checks"] if not c["ok"]}
+        self.assertIn("release_version_code_bumped", failed)
+        self.assertIn("release_changelog_present", failed)
+
+    def test_release_passes_with_bump_and_changelog(self):
+        result = self.candidate(1, changelog=True)
+        self.assertEqual(result["verdict"], "READY", [c for c in result["checks"] if not c["ok"]])
+
+    def test_last_final_tag_is_a_floor(self):
+        subprocess.run(["git", "-C", str(self.root), "tag", "v1.1.9"], check=True)
+        result = self.candidate(0, changelog=True)
+        self.assertFalse(next(c["ok"] for c in result["checks"]
+                              if c["check"] == "release_version_code_bumped"))
+
 
 class MutationTests(Case):
+    def test_linphone_catalog_drift_fails(self):
+        self.mutate("gradle/libs.versions.toml", 'linphone = "5.5.52"', 'linphone = "5.5.53"')
+        self.fails("linphone_build_pin_matches_catalog")
+
+    def test_linphone_aar_path_drift_fails(self):
+        self.mutate("fdroid/org.evensteven.phone.yml", "/linphone-sdk-android/5.5.52", "/linphone-sdk-android/5.5.53")
+        self.fails("linphone_build_pin_matches_catalog")
+
+    def test_go_module_drift_fails(self):
+        self.mutate("tailscale-bridge/go.mod", "go 1.27.4", "go 1.27.5")
+        self.fails("go_build_pin_matches_module")
+
+    def test_ndk_pin_drift_fails(self):
+        self.mutate("fdroid/org.evensteven.phone.yml", "ndk: 27.2.12479018", "ndk: 27.3.0")
+        self.fails("ndk_build_pin_matches_source_selection")
+
+    def test_ci_must_run_fdroid_validator(self):
+        self.mutate(".github/workflows/android-ci.yml", "python3 scripts/fdroid_checks.py . --release-check", "true")
+        self.fails("ci_fdroid_checks_enforced")
+
+    def test_linphone_log_validator_rejects_mismatched_status_variable(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            'rc=$?; tail -n 100 build-android/compile.log; exit "$rc";',
+            'status=$?; tail -n 100 build-android/compile.log; exit "$rc";',
+        )
+        self.fails("linphone_build_logs_bounded_on_failure")
+
+    def test_updatecheck_tags_without_stable_filter_fails(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            r"UpdateCheckMode: Tags ^(v[0-9]+\.[0-9]+\.[0-9]+|v1\.2\.0-alpha\.1)$",
+            "UpdateCheckMode: Tags",
+        )
+        self.fails("autoupdate_version_tags")
+
     def test_gradle_version_bump_breaks_recipe_match(self):
         self.mutate(
             "app/build.gradle.kts",
             f'versionName = "{validate(REAL)["gradle_version"][0]}"',
-            'versionName = "1.2.0"',
+            'versionName = "9.9.9"',
         )
         self.fails("recipe_version_matches_gradle")
 
@@ -152,6 +358,22 @@ class MutationTests(Case):
     def test_g729_not_built_into_sdk(self):
         self.mutate("fdroid/org.evensteven.phone.yml", "-DENABLE_G729=ON", "-DENABLE_G729=OFF")
         self.fails("g729_built_from_source")
+
+    def test_g729_payload_guard_not_applied(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            'patch --batch --forward --no-backup-if-mismatch -p1 < "$g729_guard"',
+            "true",
+        )
+        self.fails("g729_payload_guard_applied")
+
+    def test_version_suffix_not_disabled(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            "echo versionSuffix=off >> ../gradle.properties",
+            "echo versionSuffix=on >> ../gradle.properties",
+        )
+        self.fails("fdroid_version_suffix_off")
 
     def test_property_name_typo_in_gradle(self):
         self.mutate(
@@ -252,10 +474,10 @@ class MutationTests(Case):
     def test_repo_owner_forge(self):
         self.mutate(
             "fdroid/org.evensteven.phone.yml",
-            "Repo: https://github.com/WikiSteve/EvenSteven.git",
+            "Repo: https://github.com/Token-Furnace/EvenSteven.git",
             "Repo: https://github.com/EvilCorp/EvenSteven.git",
         )
-        self.fails("repo_is_git_wikisteven")
+        self.fails("repo_is_git_token_furnace")
 
     def test_license_forge(self):
         self.mutate(
@@ -420,7 +642,7 @@ class MutationTests(Case):
     def test_disable_removed_still_ready_no_warning(self):
         self.mutate(
             "fdroid/org.evensteven.phone.yml",
-            "    disable: Awaiting first EvenSteven release\n",
+            "    disable: Awaiting clean F-Droid buildserver rehearsal\n",
             "",
         )
         r = validate(self.root)

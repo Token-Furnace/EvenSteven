@@ -16,14 +16,59 @@ import org.evensteven.phone.model.userIdFromHandleString
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.resolveLegacy
 
-data class SimInventory(val status: SimStatus, val bindings: List<BoundSimLine<PhoneAccountHandle>> = emptyList()) {
+data class SimInventory(
+    val status: SimStatus,
+    val bindings: List<BoundSimLine<PhoneAccountHandle>> = emptyList(),
+    val discoveryError: String? = null,
+    val androidRefusedRead: Boolean = false,
+    /** True when active-SIM mapping/metadata was uncertain, so complete country
+     *  coverage cannot be proven even if surviving bindings look complete. */
+    val coverageUncertain: Boolean = false,
+) {
     val lines = bindings.map { it.descriptor }
-    val countries = bindings.subscriptionCountries()
+    /** Distinct SIM home countries; null when coverage is incomplete (any
+     *  unreadable country), so callers fail closed instead of trusting a
+     *  partial map. */
+    val countries: Map<Int, String>? =
+        if (coverageUncertain) null else bindings.subscriptionCountries()
+    /** Per-subscription countries for usable lines only. Intentionally partial:
+     *  SMS/history region resolution keeps working for surviving lines even when
+     *  complete coverage is unknown. Never use for contact-lookup gating. */
+    val knownCountries: Map<Int, String> = bindings.knownSubscriptionCountries()
 }
 
-class SimRepository(context: Context) {
+/**
+ * Maps a discovery pass to the settings inventory. Kept pure so the refusal
+ * mapping (SecurityException metadata vs genuine null vs unrelated failure) is
+ * testable without Android services. [androidRefusedRead] is carried through;
+ * the banner decision is driven by it in [simRoleReadFailure].
+ */
+internal fun inventoryFor(
+    bindings: List<BoundSimLine<PhoneAccountHandle>>,
+    metadataError: String?,
+    androidRefusedRead: Boolean,
+    refusalError: String? = null,
+    coverageUncertain: Boolean = false,
+): SimInventory = when {
+    bindings.isEmpty() -> SimInventory(
+        simDiscoveryStatus(bindings.size, metadataError),
+        discoveryError = if (androidRefusedRead) refusalError else metadataError,
+        androidRefusedRead = androidRefusedRead,
+        coverageUncertain = coverageUncertain,
+    )
+    bindings.distinctBy { it.descriptor.id }.size != bindings.size -> SimInventory(SimStatus.UNAVAILABLE, coverageUncertain = coverageUncertain)
+    else -> SimInventory(SimStatus.READY, bindings, coverageUncertain = coverageUncertain)
+}
+
+class SimRepository internal constructor(
+    context: Context,
+    private val discoveryFactory: (Context) -> SimDiscovery,
+) {
     private val app = context.applicationContext
-    private val discovery = SimDiscovery(app)
+    private val discovery = discoveryFactory(app)
+
+    constructor(context: Context) : this(context, { SimDiscovery(it) }) {}
+
     private val prefs = app.getSharedPreferences("evensteven_sim_prefs", Context.MODE_PRIVATE)
     private val current = MutableStateFlow(load())
     val inventory = current.asStateFlow()
@@ -37,7 +82,8 @@ class SimRepository(context: Context) {
     private fun load(): SimInventory {
         if (!canRead()) return SimInventory(SimStatus.RESTRICTED)
         return try {
-            val discovered = discovery.read()
+            val result = discovery.read()
+            val discovered = result.lines
             val candidates = discovered.map { it.descriptor.id }
             val bindings = discovered.map { line ->
                 val id = line.descriptor.id
@@ -55,14 +101,10 @@ class SimRepository(context: Context) {
                     )
                 )
             }
-            when {
-                !canRead() -> SimInventory(SimStatus.RESTRICTED)
-                bindings.isEmpty() -> SimInventory(SimStatus.EMPTY)
-                bindings.distinctBy { it.descriptor.id }.size != bindings.size -> SimInventory(SimStatus.UNAVAILABLE)
-                else -> SimInventory(SimStatus.READY, bindings)
-            }
-        } catch (_: SecurityException) {
-            SimInventory(SimStatus.RESTRICTED)
+            if (!canRead()) return SimInventory(SimStatus.RESTRICTED)
+            inventoryFor(bindings, result.metadataError, result.androidRefusedRead, result.refusalError, result.uncertainCoverage)
+        } catch (error: SecurityException) {
+            SimInventory(SimStatus.RESTRICTED, discoveryError = error.message)
         } catch (_: RuntimeException) {
             SimInventory(SimStatus.UNAVAILABLE)
         }

@@ -4,6 +4,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -103,8 +107,14 @@ private fun MessagesStateTwoEmpty(moreInfo: String?) {
 }
 
 /** #1509 state3 (another app default texting app) or state4 (could not be loaded). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MessagesStateCard(state: CarrierListState, onTryAgain: (() -> Unit)?) {
+private fun MessagesStateCard(
+    state: CarrierListState,
+    onTryAgain: (() -> Unit)?,
+    onRequestSmsRole: (() -> Unit)?,
+    roleRefusedCard: (@Composable () -> Unit)?,
+) {
     var open by remember { mutableStateOf(false) }
     val title = stringResource(
         when (state) {
@@ -115,7 +125,7 @@ private fun MessagesStateCard(state: CarrierListState, onTryAgain: (() -> Unit)?
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
-        modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp)
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp)
     ) {
         Text(
             text = title,
@@ -124,10 +134,13 @@ private fun MessagesStateCard(state: CarrierListState, onTryAgain: (() -> Unit)?
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(8.dp))
-        Row(
+        FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            itemVerticalAlignment = Alignment.CenterVertically
         ) {
+            if (state is CarrierListState.NotDefault && onRequestSmsRole != null) {
+                MessagesSetDefaultButton(onRequestSmsRole)
+            }
             if (state is CarrierListState.Failed) {
                 onTryAgain?.let {
                     TextButton(
@@ -159,6 +172,12 @@ private fun MessagesStateCard(state: CarrierListState, onTryAgain: (() -> Unit)?
                 textAlign = TextAlign.Center
             )
         }
+        if (roleRefusedCard != null) {
+            Spacer(Modifier.height(12.dp))
+            roleRefusedCard()
+            // Room for the New message button, so it never covers the card.
+            Spacer(Modifier.height(84.dp))
+        }
     }
 }
 
@@ -169,10 +188,12 @@ sealed class CarrierListState {
 }
 
 /** #1509 compact banner over the thread rows: internet lines stay visible. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MessagesStateBanner(
     state: CarrierListState?,
     loading: Boolean,
+    onRequestSmsRole: (() -> Unit)?,
     onTryAgain: (() -> Unit)?,
 ) {
     Surface(
@@ -180,9 +201,9 @@ private fun MessagesStateBanner(
         color = MaterialTheme.colorScheme.tertiaryContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            itemVerticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
@@ -194,10 +215,11 @@ private fun MessagesStateBanner(
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
-                maxLines = 2
             )
+            if (!loading && state is CarrierListState.NotDefault && onRequestSmsRole != null) {
+                MessagesSetDefaultButton(onRequestSmsRole)
+            }
             if (state is CarrierListState.Failed && onTryAgain != null) {
-                Spacer(Modifier.weight(1f))
                 TextButton(
                     onClick = onTryAgain,
                     modifier = Modifier.testTag("messages_banner_try_again")
@@ -206,6 +228,13 @@ private fun MessagesStateBanner(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MessagesSetDefaultButton(onRequestSmsRole: () -> Unit) {
+    TextButton(onClick = onRequestSmsRole, modifier = Modifier.testTag("messages_set_default")) {
+        Text(stringResource(R.string.sms_role_action))
     }
 }
 
@@ -249,14 +278,19 @@ fun ThreadList(
     carrierState: CarrierListState? = null,
     carrierReadCompleted: Boolean = false,
     emptyOkMoreInfo: String? = null,
-    onTryAgain: (() -> Unit)? = null
+    onTryAgain: (() -> Unit)? = null,
+    onRequestSmsRole: (() -> Unit)? = null,
+    /** #1689: the approved refusal card; scrolls with the rest. */
+    roleRefusedCard: (@Composable () -> Unit)? = null,
 ) {
     if (items.isEmpty()) {
         when (emptyThreadListPresentation(carrierState, carrierLoading, carrierReadCompleted)) {
             // #1509 state3/state4 are known states: they outrank the loading sign.
             EmptyThreadListPresentation.STATE_CARD -> MessagesStateCard(
                 state = checkNotNull(carrierState),
+                onRequestSmsRole = onRequestSmsRole,
                 onTryAgain = onTryAgain,
+                roleRefusedCard = roleRefusedCard,
             )
             // #1509 state1: texts are still being read; never render "empty" meanwhile.
             EmptyThreadListPresentation.LOADING -> MessagesStateOneLoading()
@@ -281,8 +315,11 @@ fun ThreadList(
     ) {
         if (carrierLoading || carrierState != null) {
             item(key = "carrier_state_banner") {
-                MessagesStateBanner(state = carrierState, loading = carrierLoading, onTryAgain = onTryAgain)
+                MessagesStateBanner(carrierState, carrierLoading, onRequestSmsRole, onTryAgain)
             }
+        }
+        if (roleRefusedCard != null) {
+            item(key = "sms_role_refused") { roleRefusedCard() }
         }
         if (items.allCaughtUp()) {
             item(key = "all_caught_up") {
@@ -506,6 +543,26 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
+                // Give the status its own line so even a long account name cannot hide it.
+                val statusLabel = when (item.sendMark?.status) {
+                    MessageStatusKind.FAILED -> R.string.msg_status_failed
+                    MessageStatusKind.REJECTED -> R.string.msg_status_rejected
+                    MessageStatusKind.UNKNOWN -> R.string.msg_status_not_confirmed
+                    else -> null
+                }
+                if (statusLabel != null) {
+                    Text(
+                        text = stringResource(statusLabel),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (item.sendMark?.status == MessageStatusKind.UNKNOWN) {
+                            onRowMuted
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                        modifier = Modifier.testTag("messages_thread_send_status")
+                    )
                 }
             }
 

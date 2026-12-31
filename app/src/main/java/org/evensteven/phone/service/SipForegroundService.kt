@@ -42,6 +42,7 @@ import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.PeerIdentity
 import org.evensteven.phone.telecom.CallPeers
+import org.evensteven.phone.telecom.callerDetails
 import org.evensteven.phone.telecom.callerIdLine
 import org.evensteven.phone.ui.ring.NoticeAlert
 import org.evensteven.phone.ui.ring.NoticeChannelPolicy
@@ -52,6 +53,7 @@ import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.incomingSpamText
 import org.evensteven.phone.model.screeningNotice
 import org.evensteven.phone.model.withScreeningNotice
 import org.evensteven.phone.ui.MainActivity
@@ -95,6 +97,7 @@ class SipForegroundService : Service() {
     private var wifiLock: WifiManager.WifiLock? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var initialNetworkSeen = false
+    private var networkChangeNotice: NetworkChangeNotice? = null
     private var pendingNetworkRefresh: Runnable? = null
 
     // Greppable device-proof surface (issue #2): the last mask this service
@@ -311,8 +314,15 @@ class SipForegroundService : Service() {
             val req = NetworkRequest.Builder()
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .build()
+            val notice = NetworkChangeNotice(applicationContext, mainHandler).also { it.start() }
+            networkChangeNotice = notice
             val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                    notice.onNetworkEvent()
+                }
+
                 override fun onAvailable(network: Network) {
+                    notice.onNetworkEvent()
                     if (!initialNetworkSeen) {
                         initialNetworkSeen = true
                         return
@@ -325,6 +335,7 @@ class SipForegroundService : Service() {
                 }
 
                 override fun onLost(network: Network) {
+                    notice.onNetworkEvent()
                     if (!initialNetworkSeen) return
                     // #755: Wi-Fi/lower transport loss must trigger refresh even when a
                     // separate VPN app keeps its VPN network up (it can still report
@@ -416,6 +427,8 @@ class SipForegroundService : Service() {
             }
         }
         networkCallback = null
+        networkChangeNotice?.stop()
+        networkChangeNotice = null
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -631,7 +644,7 @@ class SipForegroundService : Service() {
         /** The call whose notice is up, so a late contact name only redraws a notice that exists. */
         private var noticeCallId: String? = null
 
-        /** Redraws the posted notice of [call] after its contact name changed (#1489). */
+        /** Redraws the posted notice of [call] after its contact name or spam warning changed. */
         fun refreshCallNotification(context: Context, call: UnifiedCallInfo) {
             if (noticeCallId != call.callId || call.phase == CallPhase.ENDED) return
             if (call.isIncoming && call.phase == CallPhase.INCOMING) {
@@ -675,7 +688,7 @@ class SipForegroundService : Service() {
             noticeCallId = call.callId
             val peer = CallPeers.cached(call, context)
             val callerTitle = peer.title ?: context.getString(R.string.history_unknown)
-            val callerId = context.callerIdLine(peer)
+            val callerId = context.callerDetails(peer)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val canFsi = canUseFullScreenIntentCompat(context)
             val isKeyguardLocked =
@@ -689,8 +702,8 @@ class SipForegroundService : Service() {
             val requestFullScreen = !call.ringsQuietly
             val channelId = if (call.ringsQuietly) CHANNEL_ONGOING_CALL else CHANNEL_INCOMING_CALL
             val warning = listOfNotNull(
+                context.incomingSpamText(call),
                 context.screeningNotice(call),
-                call.spamListName?.let { context.getString(R.string.spam_warning, it) }
             ).joinToString(" · ").ifEmpty { null }
 
             val fullScreenIntent = PendingIntent.getActivity(
@@ -922,8 +935,8 @@ class SipForegroundService : Service() {
                 context.getString(R.string.display_separator_bullet)
             )
             val displayName = callerTitle
-            // Under a saved name, its number and the caller ID name the far end sent (#1489).
-            val identityText = listOfNotNull(context.callerIdLine(peer), peer.number)
+            // Under a saved name, its number, the caller ID name the far end sent (#1489) and the personal label (#37).
+            val identityText = listOfNotNull(context.callerDetails(peer), peer.number)
                 .joinToString(context.getString(R.string.display_separator_bullet))
             val detailText = listOf(identityText, markerSuffix).filter { it.isNotEmpty() }
                 .joinToString(context.getString(R.string.display_separator_bullet))
@@ -1147,7 +1160,8 @@ class SipForegroundService : Service() {
             accountKey: String? = null,
             tag: String? = null,
             address: String = "",
-            sentName: String? = null
+            sentName: String? = null,
+            warning: String? = null
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val identity = SipMessageNotificationIdentity.of(threadKey)
@@ -1169,8 +1183,8 @@ class SipForegroundService : Service() {
             val builder = NotificationCompat.Builder(context, messageChannelId(accountKey))
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .named { null }
-                .setContentText(body)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setContentText(warning ?: body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(if (warning == null) body else "$warning\n\n$body"))
                 .setContentIntent(openThread)
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -1205,6 +1219,62 @@ class SipForegroundService : Service() {
             val identity = SipMessageNotificationIdentity.of(threadKey)
             runCatching { nm.cancel(identity.tag, identity.id) }
             runCatching { nm.cancel(null, SipMessageNotificationIdentity.legacyId(threadKey)) }
+            // #1624: the conversation shows its unsent texts itself. The list of active notices
+            // adds those of an earlier run of the app; it can lack one that was posted just now.
+            runCatching { EvenStevenApp.instance.voipMessageRepository.unsentNotices?.seen(threadKey) }
+            runCatching {
+                nm.activeNotifications.filter { it.tag == identity.tag }.forEach { nm.cancel(it.tag, it.id) }
+            }
+        }
+
+        /**
+         * #1624: [problem] names an unsent text of [threadKey]. Tag of the conversation, id of the
+         * text: a second unsent text gets its own notice and never replaces the first, and opening
+         * the conversation takes all of them away.
+         */
+        fun showUnsentMessageNotification(
+            context: Context,
+            lineLabel: String,
+            address: String,
+            problem: String,
+            threadKey: String,
+            messageId: String,
+            accountKey: String?,
+            ifCurrent: (() -> Unit) -> Unit
+        ) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val identity = SipMessageNotificationIdentity.of(threadKey)
+            val id = messageId.hashCode()
+            val openThread = PendingIntent.getActivity(
+                context,
+                identity.requestCode,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra(MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            fun titled(contactOf: (String) -> String?) =
+                "${TextPeer.of(contactOf, address, null).title ?: address} ($lineLabel)"
+            val builder = NotificationCompat.Builder(context, messageChannelId(accountKey))
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle(titled { null })
+                .setContentText(problem)
+                .setContentIntent(openThread)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+            nm.notify(identity.tag, id, builder.build())
+            TextNoticeNames.update(context, identity.tag, id, listOf(address), guarded = ifCurrent) { contactOf ->
+                builder.setContentTitle(titled(contactOf)).build()
+            }
+        }
+
+        /** #1624: the text [messageId] was accepted after all, or is being sent again. */
+        fun cancelUnsentMessageNotification(context: Context, threadKey: String, messageId: String) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(SipMessageNotificationIdentity.of(threadKey).tag, messageId.hashCode())
         }
 
         /**
@@ -1232,6 +1302,7 @@ class SipForegroundService : Service() {
         }
 
         fun clearCallNotification(context: Context) {
+            noticeCallId = null
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.cancel(CALL_NOTIFICATION_ID)
             val service = activeInstance
