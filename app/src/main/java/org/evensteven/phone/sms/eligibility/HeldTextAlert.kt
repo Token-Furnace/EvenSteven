@@ -1,5 +1,7 @@
 package org.evensteven.phone.sms.eligibility
 
+import java.io.File
+
 /** The order and the rules of a live "not saved" alert, free of Android types. */
 internal object HeldTextAlert {
     fun raise(
@@ -49,24 +51,55 @@ internal fun discardHeldText(sql: org.evensteven.smspersistence.SqlDatabase, id:
     }
 }
 
+internal const val HELD_TEXT_DISCARD_DIR = "held-text-discarded"
+
+/** The folder outside the database that remembers discarded delivery keys. */
+internal fun heldTextDiscardMarkerDir(filesDir: File): File = File(filesDir, HELD_TEXT_DISCARD_DIR)
+
+private fun discardMarkerFile(dir: File, key: String): File {
+    val digest = java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray())
+    return File(dir, digest.joinToString("") { "%02x".format(it.toInt() and 0xff) })
+}
+
+/** Notes a discard outside the database: only the delivery key, never the text or the sender. */
+internal fun noteHeldTextDiscarded(dir: File?, key: String) {
+    if (dir == null || key.isEmpty()) return
+    runCatching {
+        dir.mkdirs()
+        discardMarkerFile(dir, key).writeText(key)
+    }
+}
+
+internal fun isHeldTextDiscarded(dir: File?, key: String): Boolean =
+    dir != null && key.isNotEmpty() && runCatching { discardMarkerFile(dir, key).isFile }.getOrDefault(false)
+
 /**
  * Runs [discard] until it succeeds, then [onGone] with the row it removed. When every
  * try failed the text stays on the screen, for it would come back: it has a row, or
  * [retryPending]. Only a text that is nowhere but in its notice leaves all the same,
- * else Discard would never end without a working database.
+ * else Discard would never end without a working database. Its discard is noted in
+ * [discardMarkerDir] so a later retry with a working database keeps it discarded.
  */
 internal fun discardOrKeep(
     id: Long,
     discard: () -> Long?,
     retryPending: () -> Boolean,
     waitBeforeRetry: () -> Unit,
+    discardKey: String = "",
+    discardMarkerDir: File? = null,
     onGone: (rowId: Long?) -> Unit,
 ) {
     repeat(HELD_TEXT_TRIES) { attempt ->
         if (attempt > 0) waitBeforeRetry()
-        runCatching(discard).onSuccess { return onGone(it) }
+        runCatching(discard).onSuccess {
+            noteHeldTextDiscarded(discardMarkerDir, discardKey)
+            return onGone(it)
+        }
     }
-    if (id < 0 && !runCatching(retryPending).getOrDefault(false)) onGone(null)
+    if (id < 0 && !runCatching(retryPending).getOrDefault(false)) {
+        noteHeldTextDiscarded(discardMarkerDir, discardKey)
+        onGone(null)
+    }
 }
 
 /**
