@@ -457,12 +457,20 @@ fun VoipMessageSendResult.toSendOutcome(): SendOutcome = when (this) {
 }
 
 /**
- * "HH:mm" in the default locale/timezone, identical to the original private
- * formatter. Kept here so the composable need not re-implement it; result is
- * timezone/locale dependent by design (pass [locale] to pin the locale only).
+ * "HH:mm" or "h:mm a" in the default locale/timezone: the time part follows
+ * the phone's own 24-hour setting ([is24HourFormat], which the caller reads
+ * with DateFormat.is24HourFormat(context)); when it is true the result is
+ * identical to the original private formatter. Kept here so the composable
+ * need not re-implement it; result is timezone/locale dependent by design
+ * (pass [locale] to pin the locale only).
  */
-fun formatMessageTime(timestampMs: Long, locale: Locale = Locale.getDefault()): String =
-    SimpleDateFormat("HH:mm", locale).format(Date(timestampMs))
+fun formatMessageTime(
+    timestampMs: Long,
+    locale: Locale = Locale.getDefault(),
+    is24HourFormat: Boolean = true,
+): String =
+    if (is24HourFormat) SimpleDateFormat("HH:mm", locale).format(Date(timestampMs))
+    else SimpleDateFormat("h:mm a", locale).format(Date(timestampMs))
 
 /** Synthetic bubble id prefix for a joined counter-join set. */
 const val JOIN_BUBBLE_ID_PREFIX = "join:"

@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -70,7 +72,11 @@ fun CallTranscriptSheet(
     loadTranscript: (Long) -> ClosedTranscript?,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val dateFormat = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
+    val context = LocalContext.current
+    val dateFormat = remember(context) {
+        val pattern = if (DateFormat.is24HourFormat(context)) "dd MMM, HH:mm" else "dd MMM, h:mm a"
+        SimpleDateFormat(pattern, Locale.getDefault())
+    }
     val localDbId = record.localDbId
     val loaded by produceState<TranscriptLoad>(
         initialValue = TranscriptLoad(done = false, transcript = null),
