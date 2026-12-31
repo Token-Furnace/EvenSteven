@@ -8,6 +8,7 @@ import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.ContactsContract
+import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
@@ -145,7 +146,10 @@ fun ContactCardSheet(
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val dateFormat = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
+    val dateFormat = remember(context) {
+        val pattern = if (DateFormat.is24HourFormat(context)) "dd MMM, HH:mm" else "dd MMM, h:mm a"
+        SimpleDateFormat(pattern, Locale.getDefault())
+    }
 
     // #1382 grouped card: the presentation layer stays single-number, so the
     // card resolves its primary (default) number once and drives every existing

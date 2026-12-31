@@ -290,6 +290,7 @@ class DurableSmsDeliveryRoleLossAttributionTest {
                 }
                 s.startsWith("INSERT OR REPLACE INTO sms_provider_retry_v1") -> 1
                 s.startsWith("DELETE FROM sms_provider_retry_v1") -> 1
+                s.startsWith("INSERT OR REPLACE INTO sms_stored_v1") -> 1
                 else -> error("unsupported SQL: $sql")
             }
         }
@@ -307,6 +308,7 @@ class DurableSmsDeliveryRoleLossAttributionTest {
                     val row = rows.single { it.wireIdentity == wire }
                     listOf(mapOf("alert_decided" to row.alertDecided))
                 }
+                s.startsWith("SELECT h.id AS id FROM held_text h") -> emptyList() // no text is held here
                 else -> error("unsupported SQL: $sql")
             }
         }

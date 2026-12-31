@@ -11,8 +11,6 @@ import android.os.Build
 import android.provider.Settings
 import android.telecom.TelecomManager
 import android.telephony.SubscriptionManager
-import org.evensteven.phone.data.RoleConsent
-import org.evensteven.phone.data.RoleConsentStore
 
 object DefaultDialerHelper {
 
@@ -24,16 +22,12 @@ object DefaultDialerHelper {
         }.getOrDefault(false)
     }
 
-    /**
-     * Default-dialer role, the user's agreement AND call-log permission. Play
-     * policy allows call-log access only while holding the default phone/dialer
-     * role. The permission alone proves neither: Android's texting role grants
-     * it too, and a role given in Android's settings skips our explanation.
-     */
-    fun hasCallLogAccess(context: Context): Boolean =
-        isDefaultDialer(context) &&
-            RoleConsentStore.isAgreed(context, RoleConsent.CALLS) &&
-            context.checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED
+    /** Call history use requires both the held Phone role and Android permission. */
+    fun hasCallLogAccess(context: Context): Boolean = callLogAccessAllowed(
+        phoneRoleHeld = isDefaultDialer(context),
+        readPermissionGranted = context.checkSelfPermission(Manifest.permission.READ_CALL_LOG) ==
+            PackageManager.PERMISSION_GRANTED,
+    )
 
     /**
      * True when EvenSteven is not the default phone app while SIM or phone
@@ -141,3 +135,6 @@ object DefaultDialerHelper {
         runCatching { context.unregisterReceiver(receiver) }
     }
 }
+
+internal fun callLogAccessAllowed(phoneRoleHeld: Boolean, readPermissionGranted: Boolean): Boolean =
+    phoneRoleHeld && readPermissionGranted

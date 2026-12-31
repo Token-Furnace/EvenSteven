@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.ContactsContract
+import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -142,7 +143,10 @@ fun RecentsCallCardSheet(
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val dateTimeFormat = remember { SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()) }
+    val dateTimeFormat = remember(context) {
+        val pattern = if (DateFormat.is24HourFormat(context)) "dd MMM yyyy, HH:mm" else "dd MMM yyyy, h:mm a"
+        SimpleDateFormat(pattern, Locale.getDefault())
+    }
     val directionWord = stringResource(callDirectionLabelRes(record.direction.labelKey))
     val resultWord = context.screenedRowText(record)
         ?: callOutcomeLabelRes(record.outcome.labelKey)?.let { stringResource(it) }

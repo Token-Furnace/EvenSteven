@@ -1,12 +1,16 @@
 import hashlib
+import copy
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 import zipfile
+from unittest.mock import patch
 
-from check_play_manifest import ANDROID, PERMISSIONS, check
+import check_play_manifest as manifest_checker
+from check_play_manifest import (
+    ANDROID, PERMISSIONS, SMS_COMPONENTS, SMS_PERMISSIONS, check)
 
 
 class Manifest(unittest.TestCase):
@@ -49,6 +53,112 @@ class Manifest(unittest.TestCase):
 
     def test_baseline(self):
         check(self.root)
+
+    def add_sms(self):
+        """The SMS bundle: the SMS permissions missing from the baseline and the four default-SMS entry points."""
+        for name in SMS_PERMISSIONS:
+            if name not in PERMISSIONS:
+                ET.SubElement(self.root, "uses-permission").set(ANDROID + "name", name)
+        app, nodes = self.root.find("application"), {}
+        for tag, cls, guard, action, schemes, mime in SMS_COMPONENTS:
+            node = nodes[cls] = ET.SubElement(app, tag, {
+                ANDROID + "name": "org.evensteven.phone.sms.eligibility." + cls,
+                ANDROID + "exported": "true"})
+            if guard:
+                node.set(ANDROID + "permission", "android.permission." + guard)
+            intent = ET.SubElement(node, "intent-filter")
+            ET.SubElement(intent, "action").set(ANDROID + "name", action)
+            if action in ("android.intent.action.SENDTO", "android.intent.action.RESPOND_VIA_MESSAGE"):
+                ET.SubElement(intent, "category").set(ANDROID + "name", "android.intent.category.DEFAULT")
+            for scheme in sorted(schemes):
+                ET.SubElement(intent, "data").set(ANDROID + "scheme", scheme)
+            if mime:
+                ET.SubElement(intent, "data").set(ANDROID + "mimeType", mime)
+        return nodes
+
+    def test_sms_bundle_only_in_sms_mode(self):
+        self.add_sms()
+        check(self.root, "sms")
+        with self.assertRaises(ValueError):
+            check(self.root)
+
+    def test_sms_role_filter_requires_default_and_no_duplicates(self):
+        nodes = self.add_sms()
+        for cls, node in nodes.items():
+            action = node.find("intent-filter/action")
+            saved = action.get(ANDROID + "name")
+            action.set(ANDROID + "name", "x.WRONG")
+            with self.subTest(cls=cls, change="wrong action"), self.assertRaisesRegex(ValueError, "SMS components"):
+                check(self.root, "sms")
+            action.set(ANDROID + "name", saved)
+        for cls in ("ComposeEligibilityActivity", "RespondEligibilityService"):
+            intent = nodes[cls].find("intent-filter")
+            category = intent.find("category")
+            intent.remove(category)
+            with self.subTest(cls=cls, change="missing DEFAULT"), self.assertRaisesRegex(ValueError, "DEFAULT"):
+                check(self.root, "sms")
+            intent.append(category)
+        for cls, node in nodes.items():
+            duplicate = copy.deepcopy(node.find("intent-filter"))
+            node.append(duplicate)
+            with self.subTest(cls=cls, change="duplicate role filter"), self.assertRaisesRegex(ValueError, "intent filters"):
+                check(self.root, "sms")
+            node.remove(duplicate)
+        check(self.root, "sms")
+
+    def test_sms_data_must_be_in_the_action_filter(self):
+        nodes = self.add_sms()
+        for cls in ("MmsDeliveryEligibilityReceiver", "ComposeEligibilityActivity", "RespondEligibilityService"):
+            node = nodes[cls]
+            intent = node.find("intent-filter")
+            moved = intent.find("data")
+            intent.remove(moved)
+            other = ET.SubElement(node, "intent-filter")
+            ET.SubElement(other, "action").set(ANDROID + "name", "x.UNRELATED")
+            other.append(moved)
+            with self.subTest(cls=cls), self.assertRaisesRegex(ValueError, "data"):
+                check(self.root, "sms")
+            node.remove(other)
+            intent.append(moved)
+        check(self.root, "sms")
+
+    def test_sms_permission_must_remain_in_reviewed_baseline(self):
+        self.add_sms()
+        for permission in SMS_PERMISSIONS:
+            with self.subTest(permission=permission), patch.object(
+                manifest_checker, "PERMISSIONS", [p for p in PERMISSIONS if p != permission]
+            ), self.assertRaisesRegex(ValueError, "play-permissions.txt"):
+                check(self.root, "sms")
+
+    def test_sms_mode_needs_the_sms_parts(self):
+        with self.assertRaises(ValueError):
+            check(self.root, "sms")
+
+    def test_sms_component_drift(self):
+        for cls, node in self.add_sms().items():
+            for attr, bad in (("exported", "false"), ("enabled", "false"), ("permission", "x.WRONG")):
+                old = node.get(ANDROID + attr)
+                node.set(ANDROID + attr, bad)
+                with self.subTest(cls=cls, attr=attr), self.assertRaisesRegex(ValueError, "SMS component"):
+                    check(self.root, "sms")
+                if old is None:
+                    del node.attrib[ANDROID + attr]
+                else:
+                    node.set(ANDROID + attr, old)
+            data = node.find("intent-filter/data")
+            if data is not None:
+                node.find("intent-filter").remove(data)
+                with self.subTest(cls=cls), self.assertRaisesRegex(ValueError, "data"):
+                    check(self.root, "sms")
+                node.find("intent-filter").append(data)
+        check(self.root, "sms")
+
+    def test_sms_component_without_permission_is_caught(self):
+        app = self.root.find("application")
+        intent = ET.SubElement(ET.SubElement(app, "receiver", {ANDROID + "name": "x.Y"}), "intent-filter")
+        ET.SubElement(intent, "action").set(ANDROID + "name", "android.provider.Telephony.SMS_RECEIVED")
+        with self.assertRaisesRegex(ValueError, "SMS components"):
+            check(self.root)
 
     def test_backup_must_be_disabled(self):
         # #834 (DESIGN-C 3.5): call history + transcripts are app-private.

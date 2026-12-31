@@ -143,6 +143,7 @@ import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.sip.CallProblem
 import org.evensteven.phone.sip.CallQualitySummary
+import org.evensteven.phone.sip.BluetoothHeadsetNoticePolicy
 import org.evensteven.phone.ui.CallProblemLine
 import org.evensteven.phone.ui.CallQualityReportDialog
 import org.evensteven.phone.ui.CallQualityScore
@@ -156,6 +157,8 @@ import org.evensteven.phone.model.audioRouteLabelRes
 import org.evensteven.phone.model.callPhaseLabelRes
 import org.evensteven.phone.ui.CappedFontScale
 import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.model.IncomingSpamWarning
+import org.evensteven.phone.model.incomingSpamWarning
 import org.evensteven.phone.model.screeningNotice
 import org.evensteven.phone.labcontrol.RegisterLabHost
 import org.evensteven.events.EvenStevenTextDeduper
@@ -267,6 +270,18 @@ internal fun PixelInCallScreen(
     /** #1221: allow the microphone (request, or App info when Android no longer asks). */
     onAllowMic: () -> Unit = {},
     /**
+     * BT-FIX: the late/lost headset notice state (from the coordinator), or null
+     * when no notice is showing. Rendered in the existing notices slot with a
+     * "Try headset" button and a polite live region.
+     */
+    btHeadsetNotice: BluetoothHeadsetNoticePolicy.Notice? = null,
+    /** BT-FIX: exact Android status line for the failed/lost More-info (Shri GO 8134588359). */
+    btHeadsetStatus: String? = null,
+    /** BT-FIX: user tapped "Try headset" -> re-request the Bluetooth audio route. */
+    onTryHeadset: () -> Unit = {},
+    /** #1477 THREEOPEN fault 3: false on an emergency call hides the button. */
+    tryHeadsetAllowed: Boolean = true,
+    /**
      * #827: answer/reject the SIM call waiting beside this live SIP call.
      * Defaulted so non-call hosts and tests stay unchanged; InCallActivity
      * wires them to the secondary cellular call.
@@ -292,15 +307,32 @@ internal fun PixelInCallScreen(
      * (the caller passes true while local video is on).
      */
     videoTileAllowed: Boolean = true,
+    /**
+     * #1221 reopen: true when the grant mid-call could not reopen capture
+     * (Option B): the notice persists honestly until the call ends instead of
+     * claiming sound; card without the Allow button (permission is granted).
+     */
+    showMicAllowedDead: Boolean = false,
+    /** #1249mic words: exact returned reason line under the Option-B card. */
+    micDeadReasonLine: String = "",
+    /** #1249mic words change: More info dialog text - returned reason or No sound was sent only if none. */
+    micDeadMoreReason: String = "",
+    onOpenSpamPage: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    // #1249mic words blocker 2: the mic cards and the quality line
+    // "Your microphone gives no sound..." never show together — only one at
+    // a time; a mic card owns the explanation while it is up.
+    val micShownProblems =
+        callProblems.filterNot { it == CallProblem.MICROPHONE_SILENT && (showMicNotice || showMicAllowedDead) }
     // #845 debug lab: engine-confirmed file-audio state for the in-call badge.
     // The registry can only be populated through the debug-only adb receiver.
     val labAudio by LabAudioRegistry.active.collectAsState()
     var showAudioDialog by remember { mutableStateOf(false) }
     var showZrtpDialog by remember { mutableStateOf(false) }
     var showStatsDialog by remember { mutableStateOf(false) }
+    var showMicDeadReasonDialog by remember { mutableStateOf(false) }
     var showStatsDetails by remember { mutableStateOf(false) }
     var qualityToShare by remember { mutableStateOf<CallQualitySummary?>(null) }
     // Issue #489: shown-text dedupe per surface (never floods on recomposition).
@@ -631,6 +663,26 @@ internal fun PixelInCallScreen(
                         VideoFailureBanner(call.videoFailure, call.videoFailureDetail)
                     }
                     SecondaryCallBanner(secondary, onSwap)
+                    // #1477 Shri DECIDED: the headset notice covers the video
+                    // overlay too (it had route controls but no notice or Try headset).
+                    btHeadsetNotice?.let { notice ->
+                        BTHeadsetNoticeBanner(
+                            textResId = when (notice) {
+                                BluetoothHeadsetNoticePolicy.Notice.CONNECTING ->
+                                    R.string.bt_headset_notice_connecting
+                                BluetoothHeadsetNoticePolicy.Notice.NOT_CONNECTED ->
+                                    R.string.bt_headset_notice_not_connected
+                                BluetoothHeadsetNoticePolicy.Notice.LOST ->
+                                    R.string.bt_headset_notice_lost
+                                BluetoothHeadsetNoticePolicy.Notice.NONE -> R.string.bt_headset_notice_lost
+                            },
+                            showTryHeadset = notice != BluetoothHeadsetNoticePolicy.Notice.CONNECTING &&
+                                AudioRoute.BLUETOOTH in call.availableRoutes && tryHeadsetAllowed,
+                            onTryHeadset = onTryHeadset,
+                            eventsSink = eventsSink,
+                            statusLine = if (notice == BluetoothHeadsetNoticePolicy.Notice.CONNECTING) null else btHeadsetStatus
+                        )
+                    }
                 },
                 participants = { ConferenceParticipants(call, secondary, onEndParticipant) },
                 keypad = {
@@ -675,6 +727,7 @@ internal fun PixelInCallScreen(
                     fontScale = LocalDensity.current.fontScale
                 )
 
+        val spamWarning = call.incomingSpamWarning()
         val shortWindow = maxHeight < 600.dp
         Column(
             modifier = Modifier
@@ -688,7 +741,7 @@ internal fun PixelInCallScreen(
             UnencryptedCallBanner(call.protection)
             // Not while the video question is open: the line would move its buttons under the finger.
             if (call.transportType == CallTransportType.SIP && !call.incomingVideoOffer) {
-                CallProblemLine(callProblems.firstOrNull()) { showStatsDialog = true }
+                CallProblemLine(micShownProblems.firstOrNull()) { showStatsDialog = true }
             }
             // A call must always be answerable and endable (#1083): the bottom
             // controls are measured first and keep their place; everything
@@ -726,6 +779,9 @@ internal fun PixelInCallScreen(
                     .then(if (transcript || askSlowPhone) Modifier else Modifier.heightIn(min = infoHeight)),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                // Scroll with the caller, never over it or the controls.
+                if (spamWarning != null) IncomingSpamHeading(spamWarning)
+
                 // Top Line & Quality Badge (SIM vs SIP clearly distinguished).
                 // With the transcript showing, the words take the room (#50 banner included).
                 if (!transcript) Row(
@@ -772,15 +828,6 @@ internal fun PixelInCallScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                    }
-
-                    call.spamListName?.takeIf { call.phase == CallPhase.INCOMING }?.let {
-                        Text(
-                            text = stringResource(R.string.spam_warning, it),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.testTag("incoming_spam_warning")
-                        )
                     }
 
                     if (!compactIncoming && call.detailBadge.isNotBlank()) {
@@ -1004,6 +1051,15 @@ internal fun PixelInCallScreen(
                             )
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
+                                if (waitingInfo.possibleSpam) {
+                                    Text(
+                                        text = stringResource(R.string.spam_chip_headline),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        maxLines = 1,
+                                        modifier = Modifier.testTag("waiting_spam_warning")
+                                    )
+                                }
                                 val waitingInfoPeer = rememberPeer(waitingInfo)
                                 Text(
                                     text = waitingInfoPeer.titleOrUnknown(),
@@ -1014,6 +1070,7 @@ internal fun PixelInCallScreen(
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 SentNameLine(waitingInfoPeer)
+                                PersonalLabelLine(waitingInfoPeer)
                                 Text(
                                     text = stringResource(R.string.call_waiting),
                                     style = MaterialTheme.typography.bodySmall,
@@ -1083,6 +1140,7 @@ internal fun PixelInCallScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 SentNameLine(secondaryInfoPeer)
+                                PersonalLabelLine(secondaryInfoPeer)
                                 Text(
                                     text = stringResource(
                                         R.string.line_status_format,
@@ -1127,8 +1185,10 @@ internal fun PixelInCallScreen(
                 // the header banner family (screening-notice slot precedent);
                 // inside the scroll header it is counted by the spare-height
                 // accounting automatically. State-derived: no dismiss, clears by
-                // itself when the permission comes back. Wording PROPOSED for
-                // #1221, awaiting Shri's final text decision.
+                // itself when the permission comes back and the reopen's sound
+                // proof lands (#1249mic: Invoked alone never clears it).
+                // Shri-approved wording (#1249mic words); denied wording shows
+                // ONLY while really denied, never while the mic restarts.
                 if (showMicNotice) {
                     Spacer(Modifier.height(10.dp))
                     Surface(
@@ -1151,6 +1211,12 @@ internal fun PixelInCallScreen(
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                 textAlign = TextAlign.Center
                             )
+                            Text(
+                                text = stringResource(R.string.mic_missing_notice_reason),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                textAlign = TextAlign.Center
+                            )
                             TextButton(
                                 onClick = {
                                     onAllowMic()
@@ -1162,6 +1228,99 @@ internal fun PixelInCallScreen(
                             }
                         }
                     }
+                }
+
+                // BT-FIX: late/lost headset notice in the existing notices slot.
+                // One line, "Try headset" re-requests the route; never the
+                // loudspeaker. ffbb5dba: both failed and lost carry Try headset,
+                // connecting does not. The one-shot alert is the coordinator's.
+                btHeadsetNotice?.let { notice ->
+                    Spacer(Modifier.height(10.dp))
+                    BTHeadsetNoticeBanner(
+                        textResId = when (notice) {
+                            BluetoothHeadsetNoticePolicy.Notice.CONNECTING ->
+                                R.string.bt_headset_notice_connecting
+                            BluetoothHeadsetNoticePolicy.Notice.NOT_CONNECTED ->
+                                R.string.bt_headset_notice_not_connected
+                            BluetoothHeadsetNoticePolicy.Notice.LOST ->
+                                R.string.bt_headset_notice_lost
+                            BluetoothHeadsetNoticePolicy.Notice.NONE -> R.string.bt_headset_notice_lost
+                        },
+                        showTryHeadset = notice != BluetoothHeadsetNoticePolicy.Notice.CONNECTING &&
+                            AudioRoute.BLUETOOTH in call.availableRoutes && tryHeadsetAllowed,
+                        onTryHeadset = onTryHeadset,
+                        eventsSink = eventsSink,
+                        statusLine = if (notice == BluetoothHeadsetNoticePolicy.Notice.CONNECTING) null else btHeadsetStatus
+                    )
+                }
+
+                // #1221 reopen Option B: granted mid-call but the capture reopen
+                // was refused, or the reopen lever ran without counted sound
+                // (#1249mic dead flow) — the notice does NOT clear on grant; it
+                // persists honestly until the call ends. Shri-approved wording
+                // (#1249mic words): ONLY while no sound really goes out, never
+                // when the only reason is a call ended; trigger/buttons not yet
+                // Shri-approved.
+                if (showMicAllowedDead) {
+                    Spacer(Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.testTag(InCallTags.MIC_NOTICE)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = stringResource(R.string.mic_allowed_dead_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Text(
+                                text = stringResource(R.string.mic_allowed_dead_body),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                textAlign = TextAlign.Center
+                            )
+                            if (micDeadReasonLine.isNotEmpty()) {
+                                Text(
+                                    text = micDeadReasonLine,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    showMicDeadReasonDialog = true
+                                    eventsSink.press(InCallTags.MIC_NOTICE_MORE)
+                                },
+                                modifier = Modifier.testTag(InCallTags.MIC_NOTICE_MORE)
+                            ) {
+                                Text(stringResource(R.string.mic_allowed_dead_more))
+                            }
+                        }
+                    }
+                }
+                if (showMicDeadReasonDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showMicDeadReasonDialog = false },
+                        title = { Text(stringResource(R.string.mic_allowed_dead_title)) },
+                        text = {
+                            Text(
+                                text = micDeadMoreReason,
+                                style = MaterialTheme.typography.bodyMedium,
+                                textAlign = TextAlign.Center
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = { showMicDeadReasonDialog = false },
+                                modifier = Modifier.testTag("incall_mic_more_reason_close")
+                            ) { Text(stringResource(R.string.close)) }
+                        }
+                    )
                 }
 
                 Spacer(
@@ -1217,6 +1376,17 @@ internal fun PixelInCallScreen(
                 if (peer.sentName != null) {
                     IdentityScrim(onVideo = onVideoScrim) {
                         SentNameLine(peer, if (onVideoScrim) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (peer.personalLabel != null) {
+                    IdentityScrim(onVideo = onVideoScrim) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            PersonalLabelLine(
+                                peer,
+                                if (onVideoScrim) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                numberDrawn = !keypadVisible && !compactIncoming && !transcript
+                            )
+                        }
                     }
                 }
 
@@ -1513,6 +1683,11 @@ internal fun PixelInCallScreen(
 
             // ================= BOTTOM CONTROLS (PIXEL MATERIAL YOU) =================
             if (call.phase == CallPhase.INCOMING) {
+                // The weighted info area above yields this space. Nothing is
+                // reserved on ordinary calls and the button row stays anchored.
+                if (spamWarning is IncomingSpamWarning.Online) {
+                    ScamCallCheckCredit(spamWarning.page, onOpenSpamPage)
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1956,7 +2131,7 @@ internal fun PixelInCallScreen(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        liveQuality?.let { CallQualityVerdict(it, callProblems) }
+                        liveQuality?.let { CallQualityVerdict(it, micShownProblems) }
                         TextButton(
                             onClick = { showStatsDetails = !showStatsDetails },
                             modifier = Modifier.testTag("incall_quality_details")
@@ -2276,6 +2451,7 @@ private fun SecondaryCallBanner(secondary: SecondaryCallInfo?, onSwap: () -> Uni
                         overflow = TextOverflow.Ellipsis
                     )
                     SentNameLine(secondaryInfoPeer)
+                    PersonalLabelLine(secondaryInfoPeer)
                     Text(
                         text = stringResource(
                             R.string.line_status_format,

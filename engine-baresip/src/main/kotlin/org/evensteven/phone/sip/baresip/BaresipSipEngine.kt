@@ -25,6 +25,8 @@ import org.evensteven.phone.sip.SignalingRoute
 import org.evensteven.phone.sip.droppedOrClampedFields
 import org.evensteven.phone.sip.resolve
 import org.evensteven.phone.sip.identityHostBracketedOrRaw
+import org.evensteven.phone.sip.MicReopenRefusal
+import org.evensteven.phone.sip.MicReopenResult
 import org.evensteven.phone.sip.SipAudioDevicePolicy
 import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.SipEngineKind
@@ -1660,6 +1662,19 @@ class BaresipSipEngine(
     }
 
     /**
+     * #1221 reopen: this port exposes no capture-device seam at all ("No capture
+     * route is exposed by this port"), the native baresip capture behaviour
+     * without permission is not in this tree, and no port call re-opens a
+     * running call's capture. Per-engine decision: baresip refuses, so a
+     * mid-call grant keeps the honest persisted notice state (Option B) instead
+     * of claiming live sound. The refusal is observable host-side.
+     */
+    override fun reopenMicCapture(key: String): MicReopenResult {
+        if (!closed) listener.onSipLog("evensteven: mic reopen unsupported by this baresip build: MIC_REOPEN")
+        return MicReopenResult.Refused(MicReopenRefusal.UNSUPPORTED)
+    }
+
+    /**
      * #834 captions: attaches or detaches the PCM tap consumer for [callKey].
      * The port pulls native tap frames on its own drain thread and pushes
      * them into [sink] tagged with this logical key; the audio thread never
@@ -1956,6 +1971,7 @@ class BaresipSipEngine(
             logicalKey, event.accountId, event.number, event.name, event.hasVideoOffer,
             hasDisplayName = event.name.isNotBlank() && event.name != event.number,
             accountSnapshot = snapshot,
+            addressHidden = event.addressHidden,
         )
     }
 

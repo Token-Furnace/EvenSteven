@@ -29,7 +29,11 @@ internal sealed interface AlertOutcome {
  * A1565's durable provider acknowledgment and pre-post alert decision, keyed
  * by a wire identity. The attempt survives an uncertain provider write.
  */
-internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
+internal class SqliteDeliveryJournal(
+    private val database: SqlDatabase,
+    /** A held text reached Android's store after all: takes its popup and notice [heldId] away. */
+    private val onHeldTextStored: (heldId: Long) -> Unit = {},
+) {
     init {
         database.schemaTransaction {
             database.execute(
@@ -57,6 +61,10 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
                 )
                 """.trimIndent()
             )
+            database.execute("CREATE TABLE IF NOT EXISTS sms_discarded_v1 (wire_identity TEXT PRIMARY KEY)")
+            // Texts that are in Android's store, noted together with their cleanup.
+            database.execute("CREATE TABLE IF NOT EXISTS sms_stored_v1 (wire_identity TEXT PRIMARY KEY)")
+            HeldTextQueue.schema(database)
         }
     }
 
@@ -135,10 +143,38 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
             listOf(wireIdentity))
     }
 
-    /** Held deliveries never yet announced: attempted, no provider row, no alert decided. */
+    /**
+     * The user discarded this text: no retry and no redelivery may store it.
+     * Has no transaction of its own; the caller removes the held row in the same one.
+     */
+    fun markDiscarded(wireIdentity: String) {
+        database.execute("INSERT OR IGNORE INTO sms_discarded_v1 (wire_identity) VALUES (?)", listOf(wireIdentity))
+        database.execute("UPDATE sms_delivery_v1 SET alert_decided = 1 WHERE wire_identity = ?", listOf(wireIdentity))
+        database.execute("DELETE FROM sms_provider_retry_v1 WHERE wire_identity = ?", listOf(wireIdentity))
+    }
+
+    fun isDiscarded(wireIdentity: String): Boolean = database.query(
+        "SELECT wire_identity FROM sms_discarded_v1 WHERE wire_identity = ?", listOf(wireIdentity),
+    ).isNotEmpty()
+
+    /** Discarded, or in Android's store: "not saved" is no longer to be shown. */
+    fun isSettled(wireIdentity: String): Boolean = isDiscarded(wireIdentity) || database.query(
+        "SELECT wire_identity FROM sms_stored_v1 WHERE wire_identity = ?", listOf(wireIdentity),
+    ).isNotEmpty()
+
+    fun hasRetry(wireIdentity: String): Boolean = database.query(
+        "SELECT wire_identity FROM sms_provider_retry_v1 WHERE wire_identity = ?", listOf(wireIdentity),
+    ).isNotEmpty()
+
+    /**
+     * Held deliveries never yet announced: attempted, no provider row, no alert decided.
+     * A kill between a good insert and its acknowledgment leaves the same marks, so the
+     * texts noted as stored are left out.
+     */
     fun unacknowledgedHeld(): List<HeldRef> = database.query(
         "SELECT wire_identity, generation, received_at FROM sms_delivery_v1 " +
-            "WHERE attempted = 1 AND provider_id IS NULL AND alert_decided = 0"
+            "WHERE attempted = 1 AND provider_id IS NULL AND alert_decided = 0 AND NOT EXISTS " +
+            "(SELECT 1 FROM sms_stored_v1 s WHERE s.wire_identity = sms_delivery_v1.wire_identity)"
     ).map { row ->
         HeldRef(
             wireIdentity = row.getValue("wire_identity") as String,
@@ -206,9 +242,18 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
         )
     }
 
-    /** Forget one retry: the text is in Android's store. */
-    fun clearRetry(wireIdentity: String) = database.transaction {
-        database.execute("DELETE FROM sms_provider_retry_v1 WHERE wire_identity = ?", listOf(wireIdentity))
+    /**
+     * Forget one retry: the text is in Android's store. That is noted, and its held
+     * row goes, in the same transaction. If that fails the retry stays too, and the next pass finds
+     * the text in the store, adds no copy and cleans up again.
+     */
+    fun clearRetry(wireIdentity: String) {
+        val heldId = database.transaction {
+            database.execute("DELETE FROM sms_provider_retry_v1 WHERE wire_identity = ?", listOf(wireIdentity))
+            database.execute("INSERT OR REPLACE INTO sms_stored_v1 (wire_identity) VALUES (?)", listOf(wireIdentity))
+            HeldTextQueue.idFor(database, wireIdentity)?.also { HeldTextQueue.remove(database, it) }
+        }
+        for (id in listOfNotNull(heldId, unqueuedHeldId(wireIdentity))) runCatching { onHeldTextStored(id) }
     }
 
     /**
@@ -217,7 +262,10 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
      * up first, so a kill after the insert adds no copy, and an older identical
      * text is not taken for this one.
      */
-    fun retryProviderInserts(gateway: SmsProviderGateway, log: (String) -> Unit = {}): Int =
+    fun retryProviderInserts(
+        gateway: SmsProviderGateway,
+        log: (String) -> Unit = {},
+    ): Int =
         synchronized(providerInsertLock) {
             pendingRetries().count { ref ->
                 runCatching {
@@ -242,7 +290,7 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
  * Held for a whole delivery. A text can start the app: the start-up retry must
  * not insert the text that is being delivered at that moment.
  */
-private val providerInsertLock = Any()
+internal val providerInsertLock = Any()
 
 /** True when the text has a row in Android's store, also when that row reads back differently. */
 internal fun ProviderInsert.isInAndroidStore(): Boolean = when (this) {
@@ -274,6 +322,15 @@ internal class DurableSmsDelivery(
         if (entryGate.check != GateCheck.HELD) {
             FlightSmsRxRecorder.emitRoleGateExit(entryGate, SmsRxCode.EXIT_ROLE_LOST, "delivery", log = log)
             return roleLost(null)
+        }
+        // The network repeats a text whose acknowledgment it missed. The user
+        // already discarded this one, so it is not noted, stored or shown again.
+        // The same words sent anew have another wire identity. If the decision
+        // cannot be read the text is stored: better twice than lost. Asked first:
+        // the refusals below also hold the text, under this same key.
+        if (runCatching { journal.isDiscarded(HeldTextQueue.keyOf(complete)) }.getOrDefault(false)) {
+            FlightSmsRxRecorder.emit(SmsRxCode.EXIT_JOURNAL_DUPLICATE, f = mapOf("reason" to "discarded"))
+            return DurableDeliveryResult(DeliveryStatus.DUPLICATE)
         }
         // Fail-closed validation of a Complete handed directly (spec B.5): an unusable
         // subscription or wire identity refuses before any store/provider write.

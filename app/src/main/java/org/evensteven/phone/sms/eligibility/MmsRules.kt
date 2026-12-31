@@ -89,7 +89,7 @@ internal object MmsRules {
     }
 
     /** Ids of one complete received message. */
-    data class Stored(val tid: String, val messageId: String?)
+    data class Stored(val tid: String, val messageId: String?, val rowId: Long = -1)
 
     /**
      * True when this finished download is a second copy. [stored] are the

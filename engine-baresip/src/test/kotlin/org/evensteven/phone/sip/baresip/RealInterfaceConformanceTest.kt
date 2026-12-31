@@ -32,6 +32,10 @@ class RealInterfaceConformanceTest {
         "makeEmergencyCall", // emergency call with the user's unencrypted/path-skip choices
         "reopenMicCapture", // #1564 microphone refused at the answer; Baresip keeps the default (unsupported)
         "onDnsServers", // #1241 DNS-servers push; Baresip decision below
+        "headsetAudioUp", // #1477 late/lost headset notice link probe; Baresip keeps the default null (unknown)
+        "retryHeadsetAudio", // #1477 one retry re-requests the link; Baresip keeps the default no-op
+        "restorePhoneMicrophone", // #1477 headset refused the voice link; Baresip keeps the default no-op (no Bluetooth retry)
+        "connectedCallHeadsetNotWatch", // #1477 watch exclusion; Baresip keeps the default false
     )
 
     private val callbacks = setOf(
@@ -71,13 +75,16 @@ class RealInterfaceConformanceTest {
     }
 
     @Test
-    fun realEngineSurfaceIsExactlyThe49Operations() {
+    fun realEngineSurfaceIsExactlyThe53Operations() {
         // 34 original operations + isLiveIncomingCall (#55) + canHold (#57) + canConference (#59)
         // + availableCaptureRoutes (#178 F12) + reinviteActiveRelayCalls/terminateRelayCallsOnFailure (#52/#53)
         // + canNativeRelay (#53) + setPcmTapSink/setPcmTapEnabled (#834 captions G1+G2)
         // + movePlayerOffBluetooth (#831) + setHangUpOnSilence + canUseVideo (#834)
         // + makeEmergencyCall = 47, plus onDnsServers (#1241) = 48,
-        // plus reopenMicCapture (#1564) = 49.
+        // plus headsetAudioUp/retryHeadsetAudio (#1477) = 50,
+        // plus reopenMicCapture (#1564) = 51,
+        // plus restorePhoneMicrophone (#1477 refused-link repair) = 52,
+        // plus connectedCallHeadsetNotWatch (#1477 WATCHEXCLUDE) = 53.
         //
         // onDnsServers is the one operation #1241 added to SipEngine (base..head
         // interface diff: exactly `fun onDnsServers(dns: List<String>) {}`, nothing
@@ -94,7 +101,7 @@ class RealInterfaceConformanceTest {
         // only consulted by SRV/NAPTR for port-less accounts, which always carry
         // explicit ports here. The override documents "not supported" instead of
         // silently inheriting the interface default.
-        assertEquals(49, operations.size)
+        assertEquals(53, operations.size)
         assertEquals(operations, names(SipEngine::class.java))
     }
 

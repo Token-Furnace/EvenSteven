@@ -438,7 +438,7 @@
       },
       "states": [
         "visible-when: secondary is a ringing CELLULAR call beside an ACTIVE SIP primary (InCallLogic.showsSimCallWaitingCard)",
-        "value: <name or number>; Call waiting; SIM • <lineLabel>"
+        "Possible spam precedes Call waiting for a list match or suspicious online result. The caller, SIM line and actions stay below."
       ],
       "actions": [
         "answer_sim_call",
@@ -4264,13 +4264,13 @@
       "role": "mic_missing_notice_card",
       "label": {
         "text": null,
-        "stringResource": "R.string.mic_missing_notice_title; R.string.mic_missing_notice_body",
+        "stringResource": "R.string.mic_missing_notice_title; R.string.mic_missing_notice_body; R.string.mic_missing_notice_reason",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
       "states": [
-        "visible-when: primary SIP call CONNECTING or ACTIVE without RECORD_AUDIO (MicNoticeDecisions.showsMicNotice)",
-        "value: title + body card in the header banner family, error container, testTag incall_mic_notice"
+        "visible-when: primary SIP call CONNECTING or ACTIVE without RECORD_AUDIO, really denied only (MicNoticeDecisions.showsMicNotice)",
+        "value: title + body + small reason line card in the header banner family, error container, testTag incall_mic_notice"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.micNoticeCard",
@@ -4283,7 +4283,7 @@
         "parity": "engine-neutral",
         "parityNote": "n/a"
       },
-      "conditions": "PROPOSED wording #1221 awaiting Shri; clears by itself when RECORD_AUDIO returns",
+      "conditions": "Shri-approved words; denied wording only while really denied, never while the mic restarts after grant; clears by itself when RECORD_AUDIO returns",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`"
     },
     {
@@ -4314,9 +4314,159 @@
         "parity": "engine-neutral",
         "parityNote": "n/a"
       },
-      "conditions": "shown only with the mic notice card; PROPOSED wording #1221 awaiting Shri",
+      "conditions": "shown only with the mic notice card; Allow label ordinary button label",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={onAllowMic()}`",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#`onCreate`"
+    },
+{
+      "id": "incall_mic_notice_more",
+      "parent": "incall_screen",
+      "kind": "button",
+      "role": "mic_allowed_dead_more",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.mic_allowed_dead_more",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-with: incall_mic_allowed_dead card",
+        "value: More info"
+      ],
+      "actions": [
+        "tap -> opens the reason dialog: returned reason, or No sound was sent only if none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.micAllowedDeadCard.more",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={showMicDeadReasonDialog=true}`",
+      "dataSource": "tap on the failure card",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#`onCreate`",
+      "enginePaths": {
+        "baresip": "none (notice only)",
+        "linphone": "none (notice only)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "button action not yet Shri-approved; wording change: small line No sound was sent removed, More info shows returned reason or No sound was sent only if none",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={showMicDeadReasonDialog=true}`"
+    },
+{
+      "id": "incall_mic_more_reason_close",
+      "parent": "incall_screen",
+      "kind": "button",
+      "role": "mic_more_reason_close",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.close",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-with: incall_mic_notice_more reason dialog",
+        "value: Close"
+      ],
+      "actions": [
+        "tap -> dismisses the reason dialog"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.micDeadReasonDialog.close",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={showMicDeadReasonDialog=false}`",
+      "dataSource": "reason dialog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#`onCreate`",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "button action not yet Shri-approved",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={showMicDeadReasonDialog=false}`"
+    },
+{
+      "id": "incall_mic_reason_dialog",
+      "parent": "incall_screen",
+      "kind": "dialog",
+      "role": "mic_dead_reason",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.mic_allowed_dead_title; R.string.mic_allowed_dead_reason_nosound",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-when: showMicDeadReasonDialog after tapping incall_mic_notice_more",
+        "value: title + returned reason, or No sound was sent only if none; Close dismisses"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.micDeadReasonDialog",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
+      "dataSource": "tap incall_mic_notice_more on the incall_mic_allowed_dead card",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#`onCreate`",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "reason dialog: returned reason enum name e.g. SDK_ERROR, or No sound was sent only if none",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`"
+    },
+{
+      "id": "incall_mic_reason_text",
+      "parent": "incall_mic_reason_dialog",
+      "kind": "text",
+      "role": "mic_dead_reason_explanation",
+      "label": {
+        "text": "returned reason enum name e.g. SDK_ERROR, or No sound was sent only if none",
+        "stringResource": "R.string.mic_allowed_dead_reason_nosound",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-with: incall_mic_reason_dialog"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.micDeadReasonDialog.text",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
+      "dataSource": "micDeadMoreReason from InCallActivity",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#`onCreate`",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "returned reason if present, otherwise only No sound was sent",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`"
+    },
+{
+      "id": "incall_mic_allowed_dead",
+      "parent": "incall_screen",
+      "kind": "banner",
+      "role": "mic_allowed_dead_card",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.mic_allowed_dead_title; R.string.mic_allowed_dead_body",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-when: RECORD_AUDIO granted mid-call but capture did not start in this call (MicNoticeDecisions.showsAllowedDeadNotice)",
+        "value: title + body + exact returned reason card in the header banner family, error container, testTag incall_mic_notice, More info button; no small No sound was sent line on the card"
+      ],
+      "actions": [
+        "tap More info -> opens the reason dialog: returned reason, or No sound was sent only if none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.micAllowedDeadCard",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
+      "dataSource": "grant outcome MicReopenOutcome.REFUSED via InCallActivity micGrantReopenSeam",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/MicNoticeDecisions.kt#`showsAllowedDeadNotice`",
+      "enginePaths": {
+        "baresip": "notice only; engine refusal Refused(UNSUPPORTED) drives it",
+        "linphone": "notice only on refusal (SDK error); invoked reopen clears",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "Shri-approved words; ONLY while no sound really goes out, never when the only reason is a call ended; trigger/buttons not yet Shri-approved",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`"
     },
     {
       "id": "incall_problem_line",
@@ -4644,6 +4794,38 @@
       },
       "conditions": "finished-call quality card",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualitySection`"
+    },
+    {
+      "id": "incall_scam_check_chip",
+      "parent": "incall_screen",
+      "kind": "banner",
+      "role": "scam_check_warning",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_chip_headline; R.string.spam_chip_attribution",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": "number page link above the call buttons",
+        "reports": "R.plurals.spam_chip_reports"
+      },
+      "states": [
+        "A named spam list takes priority over an online verdict while ringing.",
+        "The warning and positive community report count precede the caller.",
+        "The online credit opens the canonical number page only on a tap."
+      ],
+      "actions": ["open_number_page"],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/IncomingSpamHeading.kt#IncomingSpamHeading",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/IncomingSpamHeading.kt#`IncomingSpamHeading`",
+      "dataSource": "call.spamListName, call.scamVerdict and call.phase",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt#`UnifiedCallInfo`",
+      "enginePaths": {
+        "baresip": "shared Compose warning for baresip-backed SIP calls",
+        "linphone": "shared Compose warning for Linphone-backed SIP calls",
+        "parity": "engine-neutral",
+        "parityNote": "one warning for CELLULAR and SIP"
+      },
+      "conditions": "Only the incoming call can warn. The link requires a verified online number page.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/IncomingSpamHeading.kt#`ScamCallCheckCredit`",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`"
     }
   ]
 }

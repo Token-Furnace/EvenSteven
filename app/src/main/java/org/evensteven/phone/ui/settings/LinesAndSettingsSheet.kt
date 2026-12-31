@@ -15,6 +15,10 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -82,6 +86,8 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.ui.MainPermissionDecisions
 import org.evensteven.phone.ui.RoleRefusedCard
+import org.evensteven.phone.ui.messages.SmsRoleRefusalFeedback
+import org.evensteven.phone.ui.messages.smsRoleRefusalIsVisible
 import org.evensteven.phone.network.EmbeddedTailscaleState
 import org.evensteven.phone.network.EmbeddedTailscaleStatus
 import org.evensteven.phone.network.TailscaleStatus
@@ -162,6 +168,8 @@ fun LinesAndSettingsSheet(
     screeningRoleAction: ScreeningRoleAction,
     onRequestScreeningRole: () -> Unit,
     smsRoleAction: SmsRoleAction,
+    smsRoleRefusalFeedback: SmsRoleRefusalFeedback = SmsRoleRefusalFeedback(),
+    onDismissSmsRoleRefusal: () -> Unit = {},
     onRequestSmsRole: () -> Unit,
     onSetScreeningEnabled: (Boolean) -> Unit,
     onSetScreeningRejectUnknown: (Boolean) -> Unit,
@@ -169,6 +177,7 @@ fun LinesAndSettingsSheet(
     onSetScreeningRules: (deny: Set<String>, allow: Set<String>) -> Unit,
     onSetScreeningCountries: (CountryChoice) -> Unit,
     onSetScreeningAction: (line: String, rule: CallRule, action: CallAction?) -> Unit,
+    onSetScreeningLookup: (Boolean) -> Unit,
     onSetSmsScreeningEnabled: (Boolean) -> Unit,
     onSetSmsScreeningRejectUnknown: (Boolean) -> Unit,
     onSetSmsScreeningRejectWithheld: (Boolean) -> Unit,
@@ -214,6 +223,7 @@ fun LinesAndSettingsSheet(
     featureReadModelFlow: StateFlow<FeatureReadModel>,
     onFeatureAction: (OptionalFeature, FeatureAction) -> Unit,
     onDismiss: () -> Unit,
+    onOpenSetup: () -> Unit = {},
     foregroundStarter: ForegroundServiceStarter,
     fsiCompat: CanUseFullScreenIntent,
     eventsSink: EvenStevenEventSinkSeam,
@@ -351,6 +361,17 @@ fun LinesAndSettingsSheet(
                 Spacer(Modifier.height(14.dp))
             }
 
+            item(key = "setup", contentType = "settings_block") {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.setup_title)) },
+                    supportingContent = { Text(stringResource(R.string.setup_row_subtitle)) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier
+                        .clickable(onClick = onOpenSetup)
+                        .testTag("settings_setup_row")
+                )
+            }
+
             item(key = "default_dialer", contentType = "banner") {
                 DefaultDialerBanner(
                     isDefaultDialer = isDefaultDialer,
@@ -378,6 +399,15 @@ fun LinesAndSettingsSheet(
                     action = smsRoleAction,
                     onRequestSmsRole = onRequestSmsRole
                 )
+                if (smsRoleRefusalIsVisible(smsRoleRefusalFeedback, smsRoleAction)) {
+                    Spacer(Modifier.height(8.dp))
+                    RoleRefusedCard(
+                        context = context,
+                        returnedResult = smsRoleRefusalFeedback.returnedResult,
+                        onDismiss = onDismissSmsRoleRefusal,
+                        titleRes = R.string.sms_role_refused_title,
+                    )
+                }
             }
 
             if (sipAccounts.any { it.enabled } && !notificationsEnabled) {
@@ -508,7 +538,11 @@ fun LinesAndSettingsSheet(
                 SimSectionHeader(
                     status = simInventory.status,
                     hasLines = simInventory.lines.isNotEmpty(),
-                    onAllowAccess = onAllowSimAccess
+                    discoveryError = simInventory.discoveryError,
+                    androidRefusedRead = simInventory.androidRefusedRead,
+                    isDefaultDialer = isDefaultDialer,
+                    onAllowAccess = onAllowSimAccess,
+                    onSetDefaultDialer = onRequestDefaultDialer
                 )
             }
 
@@ -600,7 +634,14 @@ fun LinesAndSettingsSheet(
                         explicitAllow = settings.screeningExplicitAllow,
                         allowedCountries = settings.screeningAllowedCountries,
                         rejectScamCodes = settings.screeningActions.rejectsOnAllLines(CallRule.SCAM_CODE),
-                        scamCodeExceptions = settings.screeningScamCodeExceptions
+                        scamCodeExceptions = settings.screeningScamCodeExceptions,
+                        lookupOn = settings.screeningActions.lookupOnAllLines(),
+                        severalLines = severalLookupLines(
+                            simInventory.lines.map { sim ->
+                                val binding = simInventory.bindings.firstOrNull { it.descriptor.id == sim.id }
+                                RingAccountKeys.sim(binding?.subscriptionId, sim.slotIndex, sim.id.handleId)
+                            } + sipAccounts.map { RingAccountKeys.sip(it.id) }
+                        )
                     ),
                     onSetScreeningEnabled = onSetScreeningEnabled,
                     onSetScreeningRejectUnknown = onSetScreeningRejectUnknown,
@@ -608,6 +649,7 @@ fun LinesAndSettingsSheet(
                     onSetScreeningRules = onSetScreeningRules,
                     onPickCountries = { pickingCountries = true },
                     onSetPerLine = { settingPerLine = true },
+                    onSetScreeningLookup = onSetScreeningLookup,
                     roleMissing = screeningRoleAction == ScreeningRoleAction.REQUEST_SCREENING ||
                         screeningRoleAction == ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS,
                     onRequestScreeningRole = onRequestScreeningRole,
@@ -1038,6 +1080,7 @@ private fun openFullScreenIntentSettings(context: Context) {
     ) {
         return
     }
+    org.evensteven.phone.ui.MicGrantLeaveWatch.arm()
     runCatching {
         context.startActivity(
             Intent(

@@ -9,7 +9,13 @@ import android.net.Uri
 import android.provider.Telephony
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.data.CarrierSmsHistoryMapper
+import org.evensteven.phone.data.screeningConfig
+import org.evensteven.phone.data.smsScreeningConfig
 import org.evensteven.phone.sms.AndroidSmsRoleGate
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -177,6 +183,128 @@ class MmsLive1513ProviderTest {
         assertEquals("exactly one carrier ACK for the fresh store", 1, ack.calls.size)
         assertEquals("tx-fresh-1513", ack.calls.single().tid)
         assertEquals(freshLoc, ack.calls.single().loc)
+    }
+
+    @Test
+    fun blockedPictureKeepsOriginalMediaAndNewPicturesArriveAfterUnblocking() {
+        val settings = EvenStevenApp.instance.settingsRepository
+        val oldCalls = settings.current.screeningConfig
+        val oldTexts = settings.current.smsScreeningConfig
+        val sender = "+15550001111"
+        fun receive(transaction: String): Long {
+            val location = "http://mmsc.example/mms/$transaction"
+            val waiting = insertRow(transaction, 130, location, null)
+            val ack = fetched(pdu(transaction, "$transaction@mmsc.example", location), waiting, location)
+            assertEquals(1, ack.calls.size)
+            return rowsByTrId(transaction).single().id
+        }
+        fun delivered(id: Long) {
+            val normal = MmsLive.rows(context).single { it.providerId == id }
+            assertFalse(normal.read)
+            assertTrue(MmsLive.rows(context, blockedOnly = true).none { it.providerId == id })
+        }
+        try {
+            settings.setSmsScreeningConfig(oldTexts.copy(enabled = false, explicitDeny = emptySet()))
+            settings.setScreeningConfig(oldCalls.copy(enabled = false, explicitDeny = emptySet()))
+            val before = receive("tx-before-1671")
+            settings.setScreeningConfig(settings.current.screeningConfig.copy(explicitDeny = setOf(sender)))
+            val blocked = receive("tx-blocked-1671")
+            delivered(before)
+            assertTrue(MmsLive.rows(context).none { it.providerId == blocked })
+            val archived = MmsLive.rows(context, blockedOnly = true).single { it.providerId == blocked }
+            assertTrue(archived.read)
+            assertEquals("hello 1513", archived.body)
+            val part = requireNotNull(archived.externalId).substringAfterLast(':').toLong()
+            val bytes = context.contentResolver.openInputStream(Uri.parse("content://mms/part/$part"))!!.use { it.readBytes() }
+            assertArrayEquals(jpegBytes, bytes)
+            assertEquals(CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY, MmsLive.threadKeys(context)?.get(blocked))
+
+            // Refuse the private membership write only. The MMS provider and its original photo stay available.
+            AndroidSmsProofDatabase(context).use { helper ->
+                val db = helper.writableDatabase
+                db.execSQL("CREATE TRIGGER refuse_test_mms_route BEFORE INSERT ON screened_mms WHEN NEW.tid = 'tx-failopen-1671' BEGIN SELECT RAISE(FAIL, 'refused'); END")
+                try {
+                    delivered(receive("tx-failopen-1671"))
+                } finally {
+                    db.execSQL("DROP TRIGGER refuse_test_mms_route")
+                }
+            }
+            settings.setScreeningConfig(settings.current.screeningConfig.copy(explicitDeny = emptySet()))
+            delivered(receive("tx-unblocked-1671"))
+            assertTrue(MmsLive.rows(context, blockedOnly = true).any { it.providerId == blocked })
+        } finally {
+            settings.setSmsScreeningConfig(oldTexts)
+            settings.setScreeningConfig(oldCalls)
+        }
+    }
+
+    @Test
+    fun blockedPicturesSurviveBothRoleLossChecks() {
+        checkRoleLoss(blocked = true, loseAt = 1)
+        checkRoleLoss(blocked = true, loseAt = 2)
+    }
+
+    @Test
+    fun ordinaryPictureStillNotifiesOnRoleLoss() {
+        checkRoleLoss(blocked = false, loseAt = 1)
+        checkRoleLoss(blocked = false, loseAt = 2)
+    }
+
+    private fun checkRoleLoss(blocked: Boolean, loseAt: Int) {
+        val transaction = "tx-role-$blocked-$loseAt"
+        val location = "http://mmsc.example/mms/$transaction"
+        val waiting = insertRow(transaction, 130, location, null)
+        val resolver = context.contentResolver
+        resolver.insert(Uri.parse("content://mms/$waiting/addr"), ContentValues().apply {
+            put("address", "+15550001111"); put("type", 137); put("charset", 106)
+        })
+        if (blocked) {
+            assertTrue(MmsScreeningStore.save(context, waiting, sub, transaction, MmsScreening(blocked = true)))
+            assertEquals(1, resolver.update(ContentUris.withAppendedId(MmsLive.MMS, waiting), ContentValues().apply { put("read", 1) }, null, null))
+        }
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        fun notices() = manager.activeNotifications.filter { it.notification.channelId == "sms_carrier" }
+        fun clearNotices() {
+            notices().forEach { manager.cancel(it.tag, it.id) }
+            val end = android.os.SystemClock.elapsedRealtime() + 2000
+            while (notices().isNotEmpty() && android.os.SystemClock.elapsedRealtime() < end) android.os.SystemClock.sleep(25)
+            assertTrue(notices().isEmpty())
+        }
+        val ack = AckRecorder()
+        MmsLive.ackSenderOverride = ack::record
+        try {
+            clearNotices()
+            var checks = 0
+            val intent = fetchedIntent(pdu(transaction, "$transaction@mmsc.example", location), waiting, location)
+            MmsLive.result(context, intent, Activity.RESULT_OK) { ++checks < loseAt }
+            assertEquals(loseAt, checks)
+            assertEquals(0, ack.calls.size)
+            assertEquals(listOf(waiting), rowsByTrId(transaction).map { it.id })
+            assertEquals(null, row(waiting).respSt)
+            val pending = MmsLive.rows(context, blockedOnly = blocked).single { it.providerId == waiting }
+            assertEquals(blocked, pending.read)
+            if (!blocked) {
+                val until = android.os.SystemClock.elapsedRealtime() + 2000
+                while (notices().none { it.tag == "sms_no_content" } && android.os.SystemClock.elapsedRealtime() < until) android.os.SystemClock.sleep(25)
+                assertTrue(notices().any { it.tag == "sms_no_content" })
+            } else assertTrue(notices().isEmpty())
+            val retained = File(File(context.noBackupFilesDir, "mms-kept"), intent.getStringExtra("file")!!)
+            assertTrue(retained.exists())
+            MmsLive.finishKept(context)
+            assertFalse(retained.exists())
+            assertEquals(1, ack.calls.size)
+            val completed = rowsByTrId(transaction).single()
+            assertEquals(132, completed.mType)
+            val picture = MmsLive.rows(context, blockedOnly = blocked).single { it.providerId == completed.id }
+            assertEquals(blocked, picture.read)
+            assertTrue(MmsLive.rows(context, blockedOnly = !blocked).none { it.providerId == completed.id })
+            val part = requireNotNull(picture.externalId).substringAfterLast(':')
+            assertArrayEquals(jpegBytes, resolver.openInputStream(Uri.parse("content://mms/part/$part"))!!.use { it.readBytes() })
+            if (blocked) assertTrue(notices().isEmpty())
+        } finally {
+            MmsLive.ackSenderOverride = null
+            clearNotices()
+        }
     }
 
     // ---------------------------------------------------------------- helpers

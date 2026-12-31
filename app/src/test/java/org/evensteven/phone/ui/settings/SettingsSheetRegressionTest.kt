@@ -99,6 +99,62 @@ class SettingsSheetRegressionTest {
         assertEquals(SimEmptyReason.NONE_DETECTED, simEmptyReason(SimStatus.READY))
     }
 
+    @Test
+    fun `role-refusal-shows-approved`() {
+        assertEquals(
+            SimRoleReadFailure.DEFAULT_DIALER_REQUIRED,
+            simRoleReadFailure(hasLines = false, androidRefusedRead = true, isDefaultDialer = false)
+        )
+        assertEquals(
+            SimRoleReadFailure.ANDROID_REFUSED,
+            simRoleReadFailure(hasLines = false, androidRefusedRead = true, isDefaultDialer = true)
+        )
+        assertEquals(
+            SimRoleReadFailure.NONE,
+            simRoleReadFailure(hasLines = false, androidRefusedRead = false, isDefaultDialer = false)
+        )
+        assertEquals(
+            SimRoleReadFailure.NONE,
+            simRoleReadFailure(hasLines = false, androidRefusedRead = false, isDefaultDialer = false)
+        )
+        assertEquals(
+            SimRoleReadFailure.NONE,
+            simRoleReadFailure(hasLines = true, androidRefusedRead = true, isDefaultDialer = false)
+        )
+        // Role is supplied live by the sheet, so after Set default returns it
+        // changes from the action state to the approved Android-refusal copy.
+        assertEquals(
+            SimRoleReadFailure.ANDROID_REFUSED,
+            simRoleReadFailure(hasLines = false, androidRefusedRead = true, isDefaultDialer = true)
+        )
+        val document = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder().parse(java.io.File("src/main/res/values/strings.xml"))
+        val nodes = document.getElementsByTagName("string")
+        fun text(name: String) = (0 until nodes.length)
+            .map { nodes.item(it) }
+            .first { it.attributes.getNamedItem("name").nodeValue == name }
+            .textContent
+        assertEquals("Set default", text("sim_set_default"))
+        assertEquals("SIM lines temporarily unavailable", text("sim_discovery_unavailable"))
+        assertFalse((0 until nodes.length).map { nodes.item(it) }
+            .any { it.attributes.getNamedItem("name").nodeValue == "sim_discovery_denied" })
+        assertFalse((0 until nodes.length).map { nodes.item(it) }
+            .any { it.attributes.getNamedItem("name").nodeValue == "sim_error_not_returned" })
+    }
+
+    @Test
+    fun simNotDefaultPhoneApp_copyIsExactAndContainsNoUnapprovedClaim() {
+        val resource = java.io.File("src/main/res/values/strings.xml")
+        val document = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder().parse(resource)
+        val nodes = document.getElementsByTagName("string")
+        val text = (0 until nodes.length)
+            .map { nodes.item(it) }
+            .first { it.attributes.getNamedItem("name").nodeValue == "sim_not_default_phone_app" }
+            .textContent
+        assertEquals("SIM not shown. EvenSteven is not the default phone app", text)
+    }
+
     // -----------------------------------------------------------------------------------------
     // 1b. SIP card: dot tone, badges
     // -----------------------------------------------------------------------------------------
@@ -468,6 +524,116 @@ class SettingsSheetRegressionTest {
     fun mediaRelayPolicyForSave_isVerbatimNeverDowngraded() {
         MediaRelayPolicy.entries.forEach { policy ->
             assertEquals(policy, mediaRelayPolicyForSave(policy))
+        }
+    }
+
+    @Test
+    fun contributorGate_rule1_storedOffOrNewLine_blocksTurningOn() {
+        // Rule 1 (#52/#53/#1634): stored value off (or a new line) — turning the
+        // proxy on, or choosing Prefer relay / Relay only, shows the popup and
+        // leaves the setting off. No fields appear because the value stays off.
+        assertFalse(contributorSettingChangeAllowed(stored = false, requested = true, off = false))
+        assertTrue(contributorSettingChangeAllowed(stored = false, requested = false, off = false))
+
+        assertFalse(
+            contributorSettingChangeAllowed(
+                stored = MediaRelayPolicy.OFF,
+                requested = MediaRelayPolicy.RELAY_PREFERRED,
+                off = MediaRelayPolicy.OFF
+            )
+        )
+        assertFalse(
+            contributorSettingChangeAllowed(
+                stored = MediaRelayPolicy.OFF,
+                requested = MediaRelayPolicy.RELAY_ONLY,
+                off = MediaRelayPolicy.OFF
+            )
+        )
+        assertTrue(
+            contributorSettingChangeAllowed(
+                stored = MediaRelayPolicy.OFF,
+                requested = MediaRelayPolicy.OFF,
+                off = MediaRelayPolicy.OFF
+            )
+        )
+    }
+
+    @Test
+    fun contributorGate_rule2_storedOn_allowsOffAndStoredOnly() {
+        // Rule 2: stored value on — setting/fields show and save as today.
+        // Person may turn it off. Going back to the stored value before Save is
+        // allowed without popup. Any other relay choice than off or the stored
+        // one shows the popup and changes nothing.
+        assertTrue(contributorSettingChangeAllowed(stored = true, requested = false, off = false))
+        assertTrue(contributorSettingChangeAllowed(stored = true, requested = true, off = false))
+
+        assertTrue(
+            contributorSettingChangeAllowed(
+                stored = MediaRelayPolicy.RELAY_ONLY,
+                requested = MediaRelayPolicy.OFF,
+                off = MediaRelayPolicy.OFF
+            )
+        )
+        assertTrue(
+            contributorSettingChangeAllowed(
+                stored = MediaRelayPolicy.RELAY_ONLY,
+                requested = MediaRelayPolicy.RELAY_ONLY,
+                off = MediaRelayPolicy.OFF
+            )
+        )
+        assertFalse(
+            contributorSettingChangeAllowed(
+                stored = MediaRelayPolicy.RELAY_ONLY,
+                requested = MediaRelayPolicy.RELAY_PREFERRED,
+                off = MediaRelayPolicy.OFF
+            )
+        )
+
+        assertTrue(
+            contributorSettingChangeAllowed(
+                stored = MediaRelayPolicy.RELAY_PREFERRED,
+                requested = MediaRelayPolicy.OFF,
+                off = MediaRelayPolicy.OFF
+            )
+        )
+        assertTrue(
+            contributorSettingChangeAllowed(
+                stored = MediaRelayPolicy.RELAY_PREFERRED,
+                requested = MediaRelayPolicy.RELAY_PREFERRED,
+                off = MediaRelayPolicy.OFF
+            )
+        )
+        assertFalse(
+            contributorSettingChangeAllowed(
+                stored = MediaRelayPolicy.RELAY_PREFERRED,
+                requested = MediaRelayPolicy.RELAY_ONLY,
+                off = MediaRelayPolicy.OFF
+            )
+        )
+    }
+
+    @Test
+    fun contributorGate_rule3_untouchedSaveKeepsEveryCombination() {
+        // Rule 3: opening a line and pressing Save without touching these
+        // settings changes nothing in them, for every combination of proxy
+        // on/off and relay off/prefer/only.
+        listOf(false, true).forEach { storedProxy ->
+            assertTrue(
+                contributorSettingChangeAllowed(stored = storedProxy, requested = storedProxy, off = false)
+            )
+            // Save mapping preserves the stored choice verbatim.
+            val expectedType = if (storedProxy) SignalingProxyType.SOCKS5 else SignalingProxyType.NONE
+            assertEquals(expectedType, signalingProxyTypeForSave(storedProxy))
+        }
+        MediaRelayPolicy.entries.forEach { storedRelay ->
+            assertTrue(
+                contributorSettingChangeAllowed(
+                    stored = storedRelay,
+                    requested = storedRelay,
+                    off = MediaRelayPolicy.OFF
+                )
+            )
+            assertEquals(storedRelay, mediaRelayPolicyForSave(storedRelay))
         }
     }
 

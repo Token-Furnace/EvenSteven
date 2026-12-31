@@ -18,10 +18,9 @@ import org.evensteven.phone.routing.SipTarget
 /**
  * Pure dialpad call-decision logic extracted from `DialpadSheet`.
  *
- * Every precedence and quirk below preserves the previous Compose behaviour exactly,
- * including: the IME-Go handler ignoring `ALWAYS_ASK`/`sessionPickedLine` and the
- * emergency override, the dual SIM button label ignoring `sessionPickedLine`, and
- * dual-button enablement testing the *untrimmed* raw number for blankness.
+ * For emergency numbers IME-Go uses the single-button decision. Ordinary
+ * IME-Go still ignores `ALWAYS_ASK`/`sessionPickedLine`, the dual SIM button label
+ * ignores `sessionPickedLine`, and dual-button enablement tests the untrimmed input.
  *
  * One deliberate hardening differs from the old single-button handler: for an
  * emergency-forced call the line id is the *validated* selected SIM
@@ -142,7 +141,11 @@ data class DialpadLineMenuModel(
     val showSimSection: Boolean,
     val showDivider: Boolean,
     val showSipSection: Boolean,
-    val emptyMessage: DialpadLineMenuEmptyMessage?
+    val emptyMessage: DialpadLineMenuEmptyMessage?,
+    /** #1507: the SIMs cannot be listed until Phone access is allowed. */
+    val offerPhoneAccess: Boolean = false,
+    /** #1507: Android refused the SIM details because EvenSteven is not the phone app. */
+    val offerPhoneApp: Boolean = false
 )
 
 /**
@@ -152,10 +155,14 @@ data class DialpadLineMenuModel(
  */
 fun dialpadLineMenuModel(
     sipOnly: Boolean,
-    lines: AvailableLinesSnapshot
+    lines: AvailableLinesSnapshot,
+    phoneAccessMissing: Boolean = false,
+    phoneAppNeeded: Boolean = false
 ): DialpadLineMenuModel {
     val enabledSips = lines.enabledSips
-    val emptyMessage = if (enabledSips.isEmpty() && (sipOnly || lines.sims.isEmpty())) {
+    val offerPhoneAccess = phoneAccessMissing && !sipOnly && lines.sims.isEmpty()
+    val offerPhoneApp = phoneAppNeeded && !sipOnly && lines.sims.isEmpty()
+    val emptyMessage = if (!offerPhoneAccess && !offerPhoneApp && enabledSips.isEmpty() && (sipOnly || lines.sims.isEmpty())) {
         if (sipOnly) {
             DialpadLineMenuEmptyMessage.SIP_URI_NEEDS_SIP_LINE
         } else {
@@ -168,7 +175,9 @@ fun dialpadLineMenuModel(
         showSimSection = !sipOnly && lines.sims.isNotEmpty(),
         showDivider = !sipOnly && lines.sims.isNotEmpty() && enabledSips.isNotEmpty(),
         showSipSection = enabledSips.isNotEmpty(),
-        emptyMessage = emptyMessage
+        emptyMessage = emptyMessage,
+        offerPhoneAccess = offerPhoneAccess,
+        offerPhoneApp = offerPhoneApp
     )
 }
 
@@ -417,13 +426,13 @@ fun decideDualSimCall(input: DialpadActionInput): DialAction {
 }
 
 /**
- * Keyboard IME-Go decision, precedence (and quirks) preserved exactly: blank → None;
+ * Keyboard IME-Go delegates emergency numbers to the call button. Otherwise: blank → None;
  * a selected SIP places the call; a single enabled SIP places SIP-like input;
  * SIP-like input asks via SIP; a selected SIM places the call; otherwise ask with
- * no transport filter. This handler deliberately ignores `ALWAYS_ASK`,
- * `sessionPickedLine`, and the emergency override, as the original did.
+ * no transport filter.
  */
 fun decideKeyboardGoCall(input: DialpadActionInput): DialAction {
+    if (input.isEmergencyNumber) return decideSingleCall(input)
     val trimmed = input.rawNumber.trim()
     if (trimmed.isEmpty()) return DialAction.None
     val displayName = dialDisplayName(trimmed, input.quickMatches)

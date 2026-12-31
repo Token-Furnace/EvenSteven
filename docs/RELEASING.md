@@ -86,18 +86,21 @@ which loses the user's data.
 | Alpha, beta or rc | as above | `X.Y.Z-alpha.N`, `X.Y.Z-beta.N`, `X.Y.Z-rc.N` | own `B`, same offsets | published as pre-release |
 | Build without `-PabiSplits=true` (CI, lab, F-Droid recipe) | `org.evensteven.phone` | `X.Y.Z` | `B` | never published by us |
 | F-Droid build (F-Droid's key) | `org.evensteven.phone` | `X.Y.Z` | `B` | F-Droid only (section 10) |
-| Play AAB (on hold) | `org.evensteven.phone` | `X.Y.Z` | `B*10` with `-PabiSplits=true` | Play only, Play App Signing |
+| Play AAB ([PLAY-BUNDLE.md](PLAY-BUNDLE.md)) | `org.evensteven.phone` | `X.Y.Z` | `B*10+2` (as the arm64 APK) without `-PabiSplits`, `B` at least 15 | Play only, Play App Signing |
 
-Worked example: `v1.2.0-beta.1` is `B = 13` (130, 131, 132),
-`v1.2.0-rc.1` is `B = 14` (140 to 142), `v1.2.0` is `B = 15` (150 to 152).
-Every step upgrades in place. A hotfix `v1.2.1` cut while `main` already
-holds `v1.3.0-beta.1` at `B = 16` takes `B = 17`, and `main` then moves to
-`B = 18` or higher for its next published build.
+Worked example: `B = 16` makes split APK codes 160 to 162 and a Play AAB
+code 162. Later Play uploads need a new base: `B = 17` makes code 172, and
+so on. Choose the
+final `v1.2.0` base when that release is cut, above every code already used
+for publication; its code is not fixed in advance. A hotfix cut while
+`main` holds a higher base also takes the next unused base, and `main` then
+moves higher for its next published build.
 
 Carrier SIM texting is part of the normal app (one main, #1299 merge), so
 there is exactly one artifact family: the standard offsets above, no
 reserved SMS codes and no `+5/+6/+7` ship scheme. The base `B` is 15 or
-higher for everything (phones carry split codes 122/127; Play needs 150+).
+higher for everything (phones carry split codes 122/127; the first Play
+bundle for v1.2.0 uses 162, and each later Play upload needs a higher code).
 
 ## 2. Branches
 
@@ -247,9 +250,9 @@ gradle clean :app:assembleRelease -PabiSplits=true -PnpuCaptions="$HOME/npu-capt
 - [ ] Rename to `evensteven-X.Y.Z-<abi>.apk` (`universal`, `arm64-v8a`,
       `armeabi-v7a`).
 - [ ] `python3 scripts/verify-16k-apk.py --abi arm64-v8a --require-lib libgojni.so --require-lib libmsamr.so --require-lib liblinphone.so --require-lib libsherpa-onnx-jni.so --require-lib libQnnHtp.so --require-lib libQnnSystem.so --require-lib libQnnHtpV79Stub.so --require-lib libevensteven_tap.so --require-lib libevensteven_codecs.so --require-zipalign <apk>`
-      on the signed universal and arm64 APKs, the non-Play SMS ones included
-      (CI: "Build and verify published release splits" and "Verify non-Play SMS
-      ship splits (16 KiB)"). `libQnnHtpV79Skel.so` is the Hexagon DSP skeleton,
+      on the signed universal and arm64 APKs
+      (CI: "Build and verify published release splits (16 KiB)").
+      `libQnnHtpV79Skel.so` is the Hexagon DSP skeleton,
       not an Android library, so it is not required.
 - [ ] `python3 scripts/check_npu_captions_apk.py <apk> --expect on` on the same
       APKs (CI runs it after the 16 KiB gate): the four libQnn files and

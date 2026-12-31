@@ -72,6 +72,19 @@ fun simEmptyReason(status: SimStatus): SimEmptyReason = when (status) {
     else -> SimEmptyReason.NONE_DETECTED
 }
 
+/** Only a failed SIM read with Android's restricted result is evidence of role denial. */
+enum class SimRoleReadFailure { NONE, DEFAULT_DIALER_REQUIRED, ANDROID_REFUSED }
+
+fun simRoleReadFailure(
+    hasLines: Boolean,
+    androidRefusedRead: Boolean,
+    isDefaultDialer: Boolean
+): SimRoleReadFailure = when {
+    hasLines || !androidRefusedRead -> SimRoleReadFailure.NONE
+    isDefaultDialer -> SimRoleReadFailure.ANDROID_REFUSED
+    else -> SimRoleReadFailure.DEFAULT_DIALER_REQUIRED
+}
+
 // ---------------------------------------------------------------------------------------------
 // SIP account card
 // ---------------------------------------------------------------------------------------------
@@ -445,6 +458,11 @@ fun isValidCallerIdName(raw: String): Boolean =
     raw.length <= org.evensteven.phone.model.CALLER_ID_NAME_MAX_LENGTH &&
         raw.all { it.code in 0x20..0x7E && it != '"' && it != '\\' }
 
+internal fun sipServerForSave(input: String): String = input.trim().replace(" ", "")
+
+internal fun SipAccount.withSipLogin(username: String, password: String, server: String): SipAccount =
+    copy(username = username, password = password, domain = sipServerForSave(server))
+
 /** The editor's Save button is enabled only when both username and domain are non-blank. */
 fun isValidSipAccountForm(username: String, domain: String): Boolean =
     username.isNotBlank() && domain.isNotBlank()
@@ -487,6 +505,18 @@ fun parseTurnRelayPort(portText: String): Int? = portText.trim().toIntOrNull()
  * refused fail-closed by the engines, never silently turned into direct media.
  */
 fun mediaRelayPolicyForSave(selected: MediaRelayPolicy): MediaRelayPolicy = selected
+
+/**
+ * Gate for a contributor-owned setting (SOCKS5 proxy #52, TURN relay #53,
+ * contributor issue #1634).
+ *
+ * [stored] is the account's persisted value (the "off" value for a new line).
+ * Allowed: select [off], or go back to [stored] before Save. Any other choice
+ * is blocked so the caller can show the contributor popup and leave the
+ * setting unchanged.
+ */
+fun <T> contributorSettingChangeAllowed(stored: T, requested: T, off: T): Boolean =
+    requested == off || requested == stored
 
 // ---------------------------------------------------------------------------------------------
 // Push

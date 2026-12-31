@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicReference
 import org.evensteven.phone.data.CarrierSmsHistoryMapper
 import org.evensteven.phone.data.RoleConsent
 import org.evensteven.phone.data.RoleConsentStore
+import org.evensteven.phone.messaging.mergeBlockedMessages
 import org.evensteven.phone.messaging.CarrierSmsSendGateway
 import org.evensteven.phone.messaging.CarrierSmsSendOutcome
 import org.evensteven.phone.messaging.SubscriptionRef
@@ -132,13 +133,15 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             return emptyList()
         }
         val rows = org.evensteven.phone.sms.eligibility.loadBlockedCarrierMessages(context)
+        val pictures = org.evensteven.phone.sms.eligibility.MmsLive.rows(context, blockedOnly = true)
+            .asReversed().map { CarrierSmsHistoryMapper.toMessage(it).copy(threadKey = CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY, isRead = true) }
         // #1509 post-read recheck: role or consent lost while the read was in
         // flight must discard the result, never cache stale blocked rows.
         if (!AndroidSmsRoleGate(context).isSmsRoleHeld() || !textsAgreed(context)) {
             blockedCache = null
             return emptyList()
         }
-        return blockedCache ?: keepLatestBlockedRows(rows).also { blockedCache = it }
+        return blockedCache ?: blockedHistory(rows, pictures).also { blockedCache = it }
     }
 
     /**
@@ -152,6 +155,9 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         messages
             .sortedBy { it.id.removePrefix("blocked:").toLongOrNull() ?: Long.MIN_VALUE }
             .takeLast(MAX_BLOCKED_ROWS)
+
+    internal fun blockedHistory(texts: List<VoipMessage>, pictures: List<VoipMessage>): List<VoipMessage> =
+        mergeBlockedMessages(keepLatestBlockedRows(texts), pictures)
 
     override fun markRead(context: Context, threadKey: String): Boolean {
         val gate = AndroidSmsRoleGate(context)
@@ -468,6 +474,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
 
     override fun startObserving(
         context: Context,
+        onHeldTextsChecked: () -> Unit,
         onChange: () -> Unit,
     ): AutoCloseable {
         // Registration starts a fresh observation window: drop any cache
@@ -477,12 +484,11 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         // kept copies are invisible in history). Background, like the
         // pending-download retry in loadHistory.
         fun surfaceHeldTexts() = Thread {
-            runCatching {
-                org.evensteven.phone.sms.eligibility.surfaceHeldQueue(context.applicationContext)
-            }
-            runCatching {
-                org.evensteven.phone.sms.eligibility.notifyHeldTexts(context.applicationContext)
-            }
+            org.evensteven.phone.sms.eligibility.checkHeldTexts(
+                queue = { org.evensteven.phone.sms.eligibility.surfaceHeldQueue(context.applicationContext) },
+                journal = { org.evensteven.phone.sms.eligibility.notifyHeldTexts(context.applicationContext) },
+                checked = onHeldTextsChecked,
+            )
         }.start()
         surfaceHeldTexts()
         val state = ProofObservingState(context, onChange)

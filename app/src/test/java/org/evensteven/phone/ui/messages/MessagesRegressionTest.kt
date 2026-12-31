@@ -539,6 +539,118 @@ class MessagesRegressionTest {
         assertEquals("home", composerSenderId("home", options, defaultId = "business"))
     }
 
+    // ------------------------------------------------------------ #1572 SIM default, no SIP line online
+
+    @Test
+    fun composerDefaultIsSimWhenNoSipLineOnlineAndSimChoosable() {
+        val accounts = listOf(account(id = "sip-offline"))
+        val statuses = statuses(status("sip-offline", RegistrationState.ERROR))
+        val options = listOf(
+            option("sip-offline", RegistrationKind.ERROR),
+            option("carrier:2"),
+        )
+        assertEquals("carrier:2", composerDefaultSenderId(accounts, statuses, options))
+    }
+
+    @Test
+    fun composerDefaultStaysSipWhenSipLineOnline() {
+        val accounts = listOf(account(id = "sip-on"), account(id = "sip-off"))
+        val statuses = statuses(
+            status("sip-on", RegistrationState.REGISTERED),
+            status("sip-off", RegistrationState.UNREGISTERED),
+        )
+        val options = listOf(
+            option("sip-off", RegistrationKind.UNREGISTERED),
+            option("sip-on"),
+            option("carrier:2"),
+        )
+        assertEquals("sip-on", composerDefaultSenderId(accounts, statuses, options))
+    }
+
+    @Test
+    fun composerDefaultPrefersEnabledRegisteringSipOverOfflineSipAndSim() {
+        val accounts = listOf(
+            account(id = "sip-offline"),
+            account(id = "sip-connecting"),
+        )
+        val statuses = statuses(
+            status("sip-offline", RegistrationState.ERROR),
+            status("sip-connecting", RegistrationState.REGISTERING),
+        )
+        val options = listOf(
+            option("sip-offline", RegistrationKind.ERROR),
+            option("sip-connecting", RegistrationKind.REGISTERING),
+            option("carrier:2"),
+        )
+        assertEquals("sip-connecting", composerDefaultSenderId(accounts, statuses, options))
+    }
+
+    @Test
+    fun composerDefaultUsesFirstEnabledRegisteringSipAndIgnoresDisabledAndMissingStatus() {
+        val accounts = listOf(
+            account(id = "sip-missing"),
+            account(id = "sip-connecting-first"),
+            account(id = "sip-connecting-next"),
+            account(id = "sip-disabled", enabled = false),
+        )
+        val statuses = statuses(
+            status("sip-connecting-first", RegistrationState.REGISTERING),
+            status("sip-connecting-next", RegistrationState.REGISTERING),
+            status("sip-disabled", RegistrationState.REGISTERING),
+        )
+        val options = listOf(
+            option("sip-missing", RegistrationKind.UNREGISTERED),
+            option("sip-connecting-first", RegistrationKind.REGISTERING),
+            option("sip-connecting-next", RegistrationKind.REGISTERING),
+            option("carrier:2"),
+        )
+        assertEquals("sip-connecting-first", composerDefaultSenderId(accounts, statuses, options))
+    }
+
+    @Test
+    fun registeringDefaultKeepsLastUsedConnectingLineButNotOfflineSip() {
+        val options = listOf(
+            option("sip-connecting-first", RegistrationKind.REGISTERING),
+            option("sip-connecting-last", RegistrationKind.REGISTERING),
+            option("sip-offline", RegistrationKind.ERROR),
+            option("carrier:2"),
+        )
+        assertEquals("sip-connecting-last", composerSenderId("sip-connecting-last", options, "sip-connecting-first"))
+        assertEquals("sip-connecting-first", composerSenderId("sip-offline", options, "sip-connecting-first"))
+    }
+
+    @Test
+    fun simDefaultStillWinsWhenEnabledSipLinesAreOfflineOrMissing() {
+        val unavailableStates = listOf(RegistrationState.UNREGISTERED, RegistrationState.ERROR)
+        unavailableStates.forEach { state ->
+            val accountId = "sip-${state.name.lowercase()}"
+            val accounts = listOf(account(id = accountId))
+            val options = listOf(option(accountId, state.toRegistrationKind()), option("carrier:2"))
+            assertEquals("carrier:2", composerDefaultSenderId(accounts, statuses(status(accountId, state)), options))
+        }
+        val missingOptions = listOf(option("sip-missing", RegistrationKind.UNREGISTERED), option("carrier:2"))
+        assertEquals("carrier:2", composerDefaultSenderId(listOf(account(id = "sip-missing")), emptyMap(), missingOptions))
+    }
+
+    @Test
+    fun composerDefaultStaysSipWithoutSimOption() {
+        val accounts = listOf(account(id = "sip-offline"))
+        val statuses = statuses(status("sip-offline", RegistrationState.UNREGISTERED))
+        val options = listOf(option("sip-offline", RegistrationKind.UNREGISTERED))
+        assertEquals("sip-offline", composerDefaultSenderId(accounts, statuses, options))
+    }
+
+    @Test
+    fun composerDefaultSimWinsOverOfflineLastUsedSender() {
+        val accounts = listOf(account(id = "sip-offline"))
+        val statuses = statuses(status("sip-offline", RegistrationState.UNREGISTERED))
+        val options = listOf(
+            option("sip-offline", RegistrationKind.UNREGISTERED),
+            option("carrier:2"),
+        )
+        assertEquals("carrier:2", composerSenderId("sip-offline", options, composerDefaultSenderId(accounts, statuses, options)))
+    }
+
     @Test
     fun untouchedComposerFollowsSenderRuleButStartedDraftKeepsItsLine() {
         val opened = NewMessageUiState(selectedAccountId = "business")
@@ -967,6 +1079,28 @@ class MessagesRegressionTest {
         try {
             TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
             assertEquals("00:00", formatMessageTime(0L, Locale.US))
+            assertEquals("13:05", formatMessageTime((13 * 60 + 5) * 60_000L, Locale.US))
+        } finally {
+            TimeZone.setDefault(original)
+        }
+    }
+
+    @Test
+    fun formatMessageTimeFollowsPhoneSettingAtMidnightNoonAndLateNight() {
+        val original = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+            // 24-hour setting (the old behaviour and the phone's own setting).
+            assertEquals("00:00", formatMessageTime(0L, Locale.US, is24HourFormat = true))
+            assertEquals("12:00", formatMessageTime((12 * 60) * 60_000L, Locale.US, is24HourFormat = true))
+            assertEquals("13:05", formatMessageTime((13 * 60 + 5) * 60_000L, Locale.US, is24HourFormat = true))
+            assertEquals("23:59", formatMessageTime((23 * 60 + 59) * 60_000L, Locale.US, is24HourFormat = true))
+            // 12-hour setting: the same instants, AM/PM and no leading zero on the hour.
+            assertEquals("12:00 AM", formatMessageTime(0L, Locale.US, is24HourFormat = false))
+            assertEquals("12:00 PM", formatMessageTime((12 * 60) * 60_000L, Locale.US, is24HourFormat = false))
+            assertEquals("1:05 PM", formatMessageTime((13 * 60 + 5) * 60_000L, Locale.US, is24HourFormat = false))
+            assertEquals("11:59 PM", formatMessageTime((23 * 60 + 59) * 60_000L, Locale.US, is24HourFormat = false))
+            // Existing two-argument callers keep the 24-hour default.
             assertEquals("13:05", formatMessageTime((13 * 60 + 5) * 60_000L, Locale.US))
         } finally {
             TimeZone.setDefault(original)

@@ -194,11 +194,19 @@ class SipAccountRepositoryStoreSafetyTest {
             file.seek(from)
             file.write(ByteArray((file.length() - from).toInt()) { 0x42 })
         }
+        val damagedBytes = databaseFile().readBytes()
 
         val repo = SipAccountRepository(context)
 
         assertEquals(LineStoreState.LOST, repo.storeState.value)
+        // Refused write must not overwrite or "repair" the damaged store in place.
         assertFalse(repo.saveAccount(synthetic("new")))
+        val setAside = accountsDir().listFiles()!!
+            .filter { it.name.contains(".quarantine-") && !it.name.endsWith("-wal") && !it.name.endsWith("-shm") }
+        assertTrue("damaged db must be set aside, not deleted", setAside.isNotEmpty())
+        assertTrue("set-aside copy must stay byte-identical after refused save",
+            setAside.any { it.readBytes().contentEquals(damagedBytes) })
+
         assertTrue(repo.startFresh())
         assertTrue(repo.saveAccount(synthetic("new")))
         assertEquals(listOf("new"), SipAccountRepository(context).getAccounts().map { it.id })

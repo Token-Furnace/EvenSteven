@@ -81,6 +81,55 @@ class SipMediaInterruptedBadgeTest {
     }
 
     @Test
+    fun endedWhileInterrupted_onlyConnectionLostBadgeShownNoPendingLocalEnd() {
+        // #1295 predicate (P2 repair): only the badge that really showed the
+        // connection-lost words counts; RTP-only ("No sound") badge, cleared
+        // slot (hold), emergency (never badged) and user hang-up do not.
+        val connLost = "Connection lost"
+        val noSound = "No sound from the other side"
+        assertEquals(true, SipCallTransitions.endedWhileInterrupted(
+            hasPendingLocalEnd = false,
+            shownLabel = connLost,
+            connectionLostLabel = connLost,
+        ))
+        // User hang-up records a pending local end: never synthesized.
+        assertEquals(false, SipCallTransitions.endedWhileInterrupted(
+            hasPendingLocalEnd = true,
+            shownLabel = connLost,
+            connectionLostLabel = connLost,
+        ))
+        // RTP-only interruption badges the no-sound words: no synthesis.
+        assertEquals(false, SipCallTransitions.endedWhileInterrupted(
+            hasPendingLocalEnd = false,
+            shownLabel = noSound,
+            connectionLostLabel = connLost,
+        ))
+        // Cleared slot (hold pause cleared the badge): no synthesis.
+        assertEquals(false, SipCallTransitions.endedWhileInterrupted(
+            hasPendingLocalEnd = false,
+            shownLabel = null,
+            connectionLostLabel = connLost,
+        ))
+        // Emergency: badge never shown (mayAppEndCall gate) — no synthesis.
+        assertEquals(false, SipCallTransitions.endedWhileInterrupted(
+            hasPendingLocalEnd = false,
+            shownLabel = "ZRTP code: ABCD",
+            connectionLostLabel = connLost,
+        ))
+    }
+
+    @Test
+    fun badgeSlot_shownLabelTracksExactBadgeText() {
+        val slot = MediaInterruptedBadgeSlot()
+        slot.show("call-a", "HD", "Connection lost")
+        assertEquals("Connection lost", slot.shownLabel("call-a"))
+        slot.show("call-a", "HD", "No sound from the other side")
+        assertEquals("No sound from the other side", slot.shownLabel("call-a"))
+        slot.reset()
+        assertEquals(null, slot.shownLabel("call-a"))
+    }
+
+    @Test
     fun mediaInterrupted_badgesActiveCallOnly() {
         val active = info(CallPhase.ACTIVE)
         val badged = SipCallTransitions.mediaInterrupted(active, active.callId, "Connection lost")

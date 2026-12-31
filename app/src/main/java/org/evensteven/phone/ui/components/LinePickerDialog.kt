@@ -31,11 +31,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import org.evensteven.phone.R
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
@@ -60,13 +62,19 @@ import org.evensteven.phone.ui.isolateLtr
 internal data class LinePickerContent(
     val visibleSims: List<SimLineDescriptor>,
     val enabledSips: List<SipLineDescriptor>,
-    @StringRes val emptyMessageRes: Int?
+    @StringRes val emptyMessageRes: Int?,
+    /** #1507: the SIMs cannot be listed until Phone access is allowed. */
+    val offerPhoneAccess: Boolean = false,
+    /** #1507: Android refused the SIM details because EvenSteven is not the phone app. */
+    val offerPhoneApp: Boolean = false
 )
 
 internal fun linePickerContent(
     lines: AvailableLinesSnapshot,
     filterKind: LineTransportKind? = null,
-    withVideo: Boolean = false
+    withVideo: Boolean = false,
+    phoneAccessMissing: Boolean = false,
+    phoneAppNeeded: Boolean = false
 ): LinePickerContent {
     val visibleSims = if (filterKind == LineTransportKind.SIP) emptyList() else lines.sims
     val enabledSips = if (filterKind == LineTransportKind.SIM) {
@@ -76,14 +84,16 @@ internal fun linePickerContent(
     } else {
         lines.enabledSips
     }
+    val offerPhoneAccess = phoneAccessMissing && filterKind != LineTransportKind.SIP && lines.sims.isEmpty()
+    val offerPhoneApp = phoneAppNeeded && filterKind != LineTransportKind.SIP && lines.sims.isEmpty()
     val emptyMessageRes = when {
         // A SIP address was dialed but there is no SIP account to place it on,
         // even when SIM cards are available.
         filterKind == LineTransportKind.SIP && enabledSips.isEmpty() -> R.string.sip_uri_needs_sip_line
-        visibleSims.isEmpty() && enabledSips.isEmpty() -> R.string.no_lines_available
+        !offerPhoneAccess && !offerPhoneApp && visibleSims.isEmpty() && enabledSips.isEmpty() -> R.string.no_lines_available
         else -> null
     }
-    return LinePickerContent(visibleSims, enabledSips, emptyMessageRes)
+    return LinePickerContent(visibleSims, enabledSips, emptyMessageRes, offerPhoneAccess, offerPhoneApp)
 }
 
 @Composable
@@ -92,14 +102,27 @@ fun LinePickerDialog(
     lines: AvailableLinesSnapshot,
     filterKind: LineTransportKind? = null,
     withVideo: Boolean = false,
+    /** False: a tap next to the question does nothing; Back and Cancel still close it. */
+    dismissOnClickOutside: Boolean = true,
     onSelectLine: (CallLineId) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** Not null while Phone access is missing; asks for it. */
+    onAllowPhoneAccess: (() -> Unit)? = null,
+    /** Not null while the SIM read is refused for want of the phone app role; asks for it. */
+    onRequestPhoneApp: (() -> Unit)? = null
 ) {
-    val content = linePickerContent(lines, filterKind, withVideo)
+    val content = linePickerContent(
+        lines,
+        filterKind,
+        withVideo,
+        phoneAccessMissing = onAllowPhoneAccess != null,
+        phoneAppNeeded = onRequestPhoneApp != null
+    )
     val visibleSims = content.visibleSims
     val enabledSips = content.enabledSips
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(dismissOnClickOutside = dismissOnClickOutside),
         title = { Text(stringResource(R.string.choose_line_title)) },
         text = {
             Column(
@@ -122,6 +145,24 @@ fun LinePickerDialog(
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(vertical = 8.dp)
                     )
+                }
+
+                if (content.offerPhoneAccess) {
+                    TextButton(
+                        onClick = { onAllowPhoneAccess?.invoke() },
+                        modifier = Modifier.testTag("line_picker_allow_phone_button")
+                    ) {
+                        Text(stringResource(R.string.sim_permission_required))
+                    }
+                }
+
+                if (content.offerPhoneApp) {
+                    TextButton(
+                        onClick = { onRequestPhoneApp?.invoke() },
+                        modifier = Modifier.testTag("line_picker_phone_app_button")
+                    ) {
+                        Text(stringResource(R.string.sim_not_default_phone_app))
+                    }
                 }
 
                 if (visibleSims.isNotEmpty()) {

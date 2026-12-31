@@ -69,15 +69,31 @@ class LiveCaptionsGateTest {
     fun unsupported_setTrue_changesNothing_falseStillWorks() {
         val app = ctx()
         val repository = repo(app, supported = false)
+        val before = settings(app).all.toMap()
+        if (!BuildConfig.DEBUG) assertFalse(settings(app).contains("captions_enabled"))
 
         repository.setCaptionsEnabled(true)
         assertFalse(repository.settings.value.captionsEnabled)
         assertFalse(repository.isCaptionsEnabled())
-        assertEquals(false, settings(app).getBoolean("captions_enabled", true))
+        assertEquals(before, settings(app).all)
 
         repository.setCaptionsEnabled(false)
         assertFalse(repository.settings.value.captionsEnabled)
         assertEquals(false, settings(app).getBoolean("captions_enabled", true))
+    }
+
+    @Test
+    fun unsupported_setTrue_keepsAnAbsentKeyAbsent() {
+        val app = ctx()
+        val repository = repo(app, supported = false, engineInBuild = false)
+        val before = settings(app).all.toMap()
+        assertFalse(settings(app).contains("captions_enabled"))
+
+        repository.setCaptionsEnabled(true)
+
+        assertFalse(repository.isCaptionsEnabled())
+        assertEquals(before, settings(app).all)
+        assertFalse(settings(app).contains("captions_enabled"))
     }
 
     @Test

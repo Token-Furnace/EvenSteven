@@ -1,5 +1,8 @@
 package org.evensteven.phone.ui.messages
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.compose.LifecycleStartEffect
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
@@ -160,6 +163,9 @@ interface SeenThreadStore {
     /** Record [lastMessageId] as seen for [threadKey]; blank ids store nothing. */
     fun saveSeen(threadKey: String, lastMessageId: String)
 }
+
+internal fun canSeeSendResult(state: Lifecycle.State, interactive: Boolean, locked: Boolean, covered: Boolean) =
+    state == Lifecycle.State.RESUMED && interactive && !locked && !covered
 
 /** SharedPreferences-backed [SeenThreadStore] (composer-store pattern). */
 class PrefsSeenThreadStore(context: android.content.Context) : SeenThreadStore {
@@ -401,7 +407,10 @@ fun MessagesTab(
     carrierState: CarrierListState? = null,
     carrierReadCompleted: Boolean = false,
     emptyOkMoreInfo: String? = null,
-    onTryAgain: (() -> Unit)? = null
+    onTryAgain: (() -> Unit)? = null,
+    onRequestSmsRole: (() -> Unit)? = null,
+    /** #1689: the approved refusal card; scrolls with the rest. */
+    roleRefusedCard: (@Composable () -> Unit)? = null,
 ) {
     val carrierLabel = stringResource(org.evensteven.phone.R.string.sim_badge)
     // One snapshot per list visit (this tab is composed only while the
@@ -435,7 +444,9 @@ fun MessagesTab(
         carrierState = carrierState,
         carrierReadCompleted = carrierReadCompleted,
         emptyOkMoreInfo = emptyOkMoreInfo,
-        onTryAgain = onTryAgain
+        onTryAgain = onTryAgain,
+        onRequestSmsRole = onRequestSmsRole,
+        roleRefusedCard = roleRefusedCard,
     )
 }
 
@@ -461,7 +472,9 @@ fun MessageThreadSheet(
     /** A text sent from another line is in that line's thread: show it there. */
     onSentInOtherThread: (threadKey: String) -> Unit = {},
     store: ComposerSimLossStore = PrefsComposerSimLossStore(LocalContext.current),
-    eventsSink: EvenStevenEventSinkSeam
+    eventsSink: EvenStevenEventSinkSeam,
+    /** A pop-up that opens by itself (a text that is not saved, or its report) lies over this thread. */
+    covered: Boolean = false,
 ) {
     val context = LocalContext.current
     val app = org.evensteven.phone.EvenStevenApp.instance
@@ -476,7 +489,7 @@ fun MessageThreadSheet(
     // path in the blocked store); don't offer those affordances (#448).
     val blockedKey = org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY
     val isBlockedThread = conversation.threadKey == blockedKey || conversation.accountId == blockedKey
-    val online = isCarrier || isOnline(account, accountStatus)
+    val online = isBlockedThread || isCarrier || isOnline(account, accountStatus)
     var threadState by rememberSaveable(
         conversation.threadKey,
         stateSaver = Saver(
@@ -614,7 +627,7 @@ fun MessageThreadSheet(
         }
         TextPeer.of(
             contactNames::get,
-            if (received == null) conversation else conversation.copy(
+            if (isBlockedThread || received == null) conversation else conversation.copy(
                 remoteDisplayName = received.remoteDisplayName,
                 transport = VoipMessageTransport.SIP_SIMPLE,
             ),
@@ -641,6 +654,23 @@ fun MessageThreadSheet(
     LifecycleStartEffect(conversation.threadKey) {
         onActiveThreadChanged(conversation.threadKey)
         onStopOrDispose { onActiveThreadChanged(null) }
+    }
+
+    // A sheet may remain composed behind the lock screen or in the background.
+    // A second send may settle while the newest mark stays the same.
+    val problem = conversation.unresolvedSend()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateAsState()
+    // A failure under a pop-up was not seen; it counts once the last pop-up is closed.
+    LaunchedEffect(conversation.threadKey, problem, messages, lifecycleState, covered) {
+        if (problem == null) return@LaunchedEffect
+        val visible = canSeeSendResult(
+            state = lifecycle.currentState,
+            interactive = context.getSystemService(android.os.PowerManager::class.java)?.isInteractive == true,
+            locked = context.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked != false,
+            covered = covered,
+        )
+        if (visible) app.voipMessageRepository.openedConversationSends(conversation.threadKey)
     }
 
     // Issue #1118: scroll only when the user is already at the bottom, or when
@@ -697,7 +727,7 @@ fun MessageThreadSheet(
                 ),
                 registrationKind = regState.toRegistrationKind(),
                 bannerText = if (online) null else offlineBanner,
-                canCall = effectiveState.canCall && !isCarrier,
+                canCall = effectiveState.canCall && !isCarrier && !isBlockedThread,
                 items = messageItems,
                 rearranging = joinStages.isNotEmpty(),
                 listState = listState,
@@ -797,7 +827,7 @@ fun MessageThreadSheet(
 
             val simPictures = conversation.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS &&
                 !isBlockedThread
-            val linePictures = !simPictures && conversation.transport != org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS &&
+            val linePictures = !isBlockedThread && !simPictures && conversation.transport != org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS &&
                 app.providerMessages.isReady(conversation.accountId)
             val scope = androidx.compose.runtime.rememberCoroutineScope()
             // #974: picking only attaches; the picture leaves on Send.
@@ -1166,7 +1196,7 @@ fun NewSipMessageDialog(
     val senderId = composerSenderId(
         lastUsedId = lastUsedSenderId,
         options = senderOptions,
-        defaultId = defaultAccountId(sipAccounts, sipStatuses)
+        defaultId = composerDefaultSenderId(sipAccounts, sipStatuses, senderOptions)
     )
 
     // A send on its way survives too: this screen may be recreated before its outcome.
