@@ -272,7 +272,7 @@ class MainActivity : ComponentActivity() {
     private val intentEvents = MutableStateFlow<IncomingIntentEvent?>(null)
     private val heldTextRow = MutableStateFlow<HeldTextRow?>(null)
     private val heldTextTaps = HeldTextTaps { heldTextRow.value = it }
-    private val showReportProblemHeld = MutableStateFlow(false)
+    private val showReportProblemHeld = MutableStateFlow<String?>(null)
     private val shareRequest = MutableStateFlow<ShareRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -313,9 +313,9 @@ class MainActivity : ComponentActivity() {
                                 },
                             )
                         },
-                        onReportHeld = { showReportProblemHeld.value = true },
-                        showReportHeld = showReportProblemHeld.collectAsState().value,
-                        onCloseReportHeld = { showReportProblemHeld.value = false },
+                        onReportHeld = { trace -> showReportProblemHeld.value = trace },
+                        reportHeldTrace = showReportProblemHeld.collectAsState().value,
+                        onCloseReportHeld = { showReportProblemHeld.value = null },
                         onConsumeIncomingEvent = { intentEvents.value = null },
                         onShareConsumed = {
                             shareRequest.value?.deliveryId?.let { shareRememberConsumed(it) }
@@ -496,8 +496,8 @@ private fun EvenStevenMainScreen(
     sharePending: ShareRequest? = null,
     heldRow: HeldTextRow? = null,
     heldDismiss: (shown: HeldTextRow) -> Unit = {},
-    onReportHeld: () -> Unit = {},
-    showReportHeld: Boolean = false,
+    onReportHeld: (String) -> Unit = {},
+    reportHeldTrace: String? = null,
     onCloseReportHeld: () -> Unit = {},
     onConsumeIncomingEvent: () -> Unit,
     onShareConsumed: () -> Unit = {}
@@ -1403,7 +1403,7 @@ private fun EvenStevenMainScreen(
         callUp = callState.primaryCall != null,
         dialpadOpen = showDialpad,
         // A text that was not saved opens its own pop-up at the start; that one comes first.
-        eventWaiting = incomingEvent != null || heldRow != null || showReportHeld,
+        eventWaiting = incomingEvent != null || heldRow != null || reportHeldTrace != null,
         consentOpen = shownRoleConsent.value != null,
         setupVisible = setup.visible,
         setupOwed = setup.owed,
@@ -2700,7 +2700,7 @@ private fun EvenStevenMainScreen(
                 account = acc,
                 accountStatus = sipStatuses[conv.accountId],
                 simInventory = simInventory,
-                covered = heldRow != null || showReportHeld,
+                covered = heldRow != null || reportHeldTrace != null,
                 onSend = { accountId, target, body, displayName, onResult ->
                     if (threadKey == org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY) {
                         onResult(
@@ -2982,7 +2982,7 @@ private fun EvenStevenMainScreen(
             body = held.body,
             reason = held.reason,
             trace = held.trace,
-            onReport = onReportHeld,
+            onReport = { onReportHeld(held.trace.orEmpty()) },
             onCopyText = {
                 val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                 cm?.setPrimaryClip(android.content.ClipData.newPlainText(held.sender, held.body))
@@ -2990,9 +2990,10 @@ private fun EvenStevenMainScreen(
             onDiscard = { heldDismiss(held) },
         ) }
     }
-    if (showReportHeld) {
+    if (reportHeldTrace != null) {
         ReportProblemDialog(
             startWithReview = false,
+            heldTextDetails = reportHeldTrace,
             onDismiss = { onCloseReportHeld() },
         )
     }

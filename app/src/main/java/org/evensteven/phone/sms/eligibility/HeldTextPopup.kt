@@ -17,9 +17,9 @@ import org.evensteven.phone.ui.heldTextIntent
  * Heads-up notice for held texts when the app is closed (owner spec SHRI27 update 2):
  * Notification shows "This message is not saved", then sender and text;
  * tap opens the app's held-text dialog, kept until Discard.
- * No full-screen intent (Play policy). Trace/reason rides the CrashCapture-
- * shaped record so ReportProblemDialog's includeCrash carries it to the
- * report; never text or numbers in the trace fields.
+ * No full-screen intent (Play policy). Trace/reason is shown in More info and
+ * passed to the report dialog as an extra section when reported from this
+ * popup; never text or numbers in the trace fields.
  */
 internal object HeldTextPopup {
     const val CHANNEL_ID = "sms_held"
