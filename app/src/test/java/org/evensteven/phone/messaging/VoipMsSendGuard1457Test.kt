@@ -420,6 +420,76 @@ class VoipMsSendGuard1457Test {
         assertTrue(direct.requests.isEmpty())
         assertTrue(relay.requests.isEmpty())
     }
+
+    // ── #1668: "+1" before a dash, dot or bracket is still an explicit +1 number ──
+
+    private fun row1668(target: String, ref: String, status: VoipMessageStatus) =
+        VoipMessageFactory.outgoing(
+            accountId = "line",
+            remoteAddress = providerThreadAddress(target, "example.test", emptyList()),
+            remoteDisplayName = "",
+            body = longText(),
+            status = status,
+            transport = VoipMessageTransport.VOIP_SMS_GATEWAY,
+            timestampMs = 1L,
+            externalId = ref,
+            newId = { "test-row" },
+        )
+
+    private fun assertFormSendsAsPlusOne(form: String, tag: String) {
+        assertTrue("an explicit plus one form must not be refused", VoipMsRecipientGuard.refusal(form) == null)
+        assertEquals("+19125551234", VoipMsRecipientGuard.providerPeer(form))
+        direct.start(); relay.start()
+        direct.body = accepted.toByteArray()
+        relay.body = relayAccepted.toByteArray()
+        val photo = row1668(form, "$tag-p", VoipMessageStatus.SENDING).copy(body = "hi")
+        val picture = dualPort().send(providerRequest(photo, listOf(picture())))
+        assertEquals(ProviderStatus.ACCEPTED, (picture as ProviderSendOutcome.Answered).status)
+        assertEquals(1, direct.requests.size)
+        assertTrue("a picture must never fall back to the relay", relay.requests.isEmpty())
+        val json = JSONObject(direct.requests.single().substringAfter("\r\n\r\n"))
+        assertEquals("+19125551234", json.getString("to"))
+        // Retry: the failed row leaves again with the same explicit peer, nothing ambiguous.
+        val retryRow = row1668(form, "$tag-r", VoipMessageStatus.FAILED)
+        val request = providerRequest(retryRow, emptyList())
+        assertTrue("a user resend of a failed row is a retry", request.retry)
+        assertEquals("+19125551234", request.peer)
+        val retried = lineRelayPort("2265550100").send(request)
+        assertEquals(ProviderStatus.ACCEPTED, (retried as ProviderSendOutcome.Answered).status)
+        assertEquals(1, relay.requests.size)
+        val payload = JSONObject(relay.requests.single().substringAfter("\r\n\r\n"))
+        assertEquals("9125551234", payload.getString("to"))
+        assertTrue("the retry leaves marked as a retry", payload.getBoolean("retry"))
+    }
+
+    @Test
+    fun `#1668 dash form plus one number sends on first send and retry`() {
+        assertFormSendsAsPlusOne("+1-912-555-1234", "g1668-dash")
+    }
+
+    @Test
+    fun `#1668 bracket form plus one number sends on first send and retry`() {
+        assertFormSendsAsPlusOne("+1(912)5551234", "g1668-paren")
+    }
+
+    @Test
+    fun `#1668 dot form plus one number sends on first send and retry`() {
+        assertFormSendsAsPlusOne("+1.912.555.1234", "g1668-dot")
+    }
+
+    @Test
+    fun `#1668 unclear plus one shapes still refuse before anything leaves`() {
+        direct.start()
+        direct.body = accepted.toByteArray()
+        for ((i, peer) in listOf("+1-912-555-123", "+1(912)555123", "+1.912.55.1234").withIndex()) {
+            val picture = directPort().send(ProviderOutgoing("g1668-u-p$i", peer, "hi", listOf(picture())))
+            assertRefused(picture, direct, relay)
+            val long = directPort().send(ProviderOutgoing("g1668-u-l$i", peer, longText(), emptyList()))
+            assertRefused(long, direct, relay)
+        }
+        assertTrue("nothing unclear may leave", direct.requests.isEmpty())
+        assertTrue(relay.requests.isEmpty())
+    }
 }
 
 class VoipMsSendGuardSeamSourcePinTest {

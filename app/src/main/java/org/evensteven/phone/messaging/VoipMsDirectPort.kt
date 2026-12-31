@@ -303,9 +303,9 @@ object VoipMsRecipientGuard {
         return null
     }
 
-    /** "+1...", "(+1)...", "+ 1 ..." in the user part: unambiguous North American. */
+    /** "+1...", "(+1)...", "+ 1 ...", and "+1" before a dash, dot or bracket: unambiguous North American. */
     private fun explicitPlusOneNorthAmerica(user: String): Boolean =
-        Regex("^\\s*\\(\\s*\\+\\s*1\\s*\\)|^\\s*\\+\\s*1(?=[\\s\\d])").containsMatchIn(user)
+        Regex("^\\s*\\(\\s*\\+\\s*1\\s*\\)|^\\s*\\+\\s*1(?=[\\s\\d(\\-.])").containsMatchIn(user)
 
     /** The area code is assigned inside the North American or Caribbean numbering plan. */
     private fun areaAssignedNorthAmerica(area: String): Boolean {
