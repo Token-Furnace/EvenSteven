@@ -76,7 +76,15 @@ add_custom_command(OUTPUT ${MS2_STANDIN}
         -shared -nostdlib -Wl,-soname,libmediastreamer2.so
         -o ${MS2_STANDIN} ${CMAKE_CURRENT_BINARY_DIR}/standin/empty.c
     VERBATIM)
-add_custom_target(ms2_standin DEPENDS ${MS2_STANDIN})
+# #1712: the same for liblinphone.so, whose belle_sip_channel_check_dns_reusability
+# is replaced in keep_connection.c.
+set(LINPHONE_STANDIN ${CMAKE_CURRENT_BINARY_DIR}/standin/liblinphone_linkstub.so)
+add_custom_command(OUTPUT ${LINPHONE_STANDIN}
+    COMMAND ${CMAKE_C_COMPILER} --target=${CMAKE_C_COMPILER_TARGET} --sysroot=${CMAKE_SYSROOT}
+        -shared -nostdlib -Wl,-soname,liblinphone.so
+        -o ${LINPHONE_STANDIN} ${CMAKE_CURRENT_BINARY_DIR}/standin/empty.c
+    VERBATIM)
+add_custom_target(ms2_standin DEPENDS ${MS2_STANDIN} ${LINPHONE_STANDIN})
 # AGP hard-links every runtimeFile into CMAKE_LIBRARY_OUTPUT_DIRECTORY (its
 # obj/<abi> staging folder) after the build; a workspace that built the old
 # stand-in name keeps a stale libmediastreamer2.so there, which would win the
@@ -87,10 +95,11 @@ if(CMAKE_LIBRARY_OUTPUT_DIRECTORY)
         COMMAND ${CMAKE_COMMAND} -E rm -f
             ${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/libmediastreamer2.so
             ${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/libmediastreamer2_linkstub.so
+            ${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/liblinphone_linkstub.so
         VERBATIM)
 endif()
 
-add_library(evensteven_codecs SHARED codec_guard.c video_feedback.c)
+add_library(evensteven_codecs SHARED codec_guard.c keep_connection.c video_feedback.c)
 add_dependencies(evensteven_codecs ms2_standin)
 target_compile_options(evensteven_codecs PRIVATE -Wall -Wextra -Werror -fvisibility=hidden)
 if(ANDROID_ABI STREQUAL "arm64-v8a" OR ANDROID_ABI STREQUAL "x86_64")
@@ -104,4 +113,4 @@ target_include_directories(evensteven_codecs PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/../../../../engine-baresip/src/main/cpp)
 target_link_libraries(evensteven_codecs PRIVATE
-    -Wl,--no-as-needed ${MS2_STANDIN} -Wl,--as-needed log dl)
+    -Wl,--no-as-needed ${MS2_STANDIN} ${LINPHONE_STANDIN} -Wl,--as-needed log dl)
