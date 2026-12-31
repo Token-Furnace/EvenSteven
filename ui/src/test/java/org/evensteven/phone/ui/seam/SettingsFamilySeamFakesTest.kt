@@ -274,11 +274,11 @@ class SettingsFamilySeamFakesTest {
     private class FakeBackupSeam : BackupSeam {
         var needs = true
         val restarted = mutableListOf<Boolean>()
-        override suspend fun createBackup(passphrase: CharArray?): ByteArray = byteArrayOf(1)
+        override suspend fun createBackup(passphrase: CharArray?, selection: SeamBackupSelection): ByteArray = byteArrayOf(1)
         override fun needsPassphrase(file: ByteArray): Boolean = needs
         override fun inspectRestore(file: ByteArray, passphrase: CharArray?): Result<SeamBackupInspection> =
             Result.success(SeamBackupInspection(tailscaleNodeState = true))
-        override suspend fun restore(file: ByteArray, passphrase: CharArray?): Result<SeamRestoreSummary> =
+        override suspend fun restore(file: ByteArray, passphrase: CharArray?, selection: SeamBackupSelection): Result<SeamRestoreSummary> =
             Result.success(
                 SeamRestoreSummary(
                     lines = 2, tailscaleSettings = true, tailscaleSignIn = false, preferences = 1, credentialsIncluded = true,

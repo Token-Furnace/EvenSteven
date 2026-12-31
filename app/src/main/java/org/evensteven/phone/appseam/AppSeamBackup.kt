@@ -2,12 +2,16 @@ package org.evensteven.phone.appseam
 
 import android.content.Context
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.data.backup.BackupPart
+import org.evensteven.phone.data.backup.BackupSelection
 import org.evensteven.phone.data.backup.RestoreSummary
 import org.evensteven.phone.data.backup.SettingsBackupManager
 import org.evensteven.phone.data.backup.SpamRestoreResult
 import org.evensteven.phone.spamlist.SpamListStore
 import org.evensteven.phone.ui.seam.BackupSeam
 import org.evensteven.phone.ui.seam.SeamBackupInspection
+import org.evensteven.phone.ui.seam.SeamBackupPart
+import org.evensteven.phone.ui.seam.SeamBackupSelection
 import org.evensteven.phone.ui.seam.SeamRestoreSummary
 import org.evensteven.phone.ui.seam.SeamSpamRestoreResult
 
@@ -23,6 +27,7 @@ fun mirrorRestoreSummary(s: RestoreSummary): SeamRestoreSummary = SeamRestoreSum
     texts = s.texts,
     pictures = s.pictures,
     historyFailed = s.historyFailed,
+    linePasswordsInFile = s.linePasswordsInFile,
 )
 
 /** Pure field-by-field mirror of the spam-list restore part. */
@@ -40,15 +45,19 @@ object AppSeamBackup : BackupSeam {
 
     private val manager get() = SettingsBackupManager.forApp(EvenStevenApp.instance)
 
-    override suspend fun createBackup(passphrase: CharArray?): ByteArray = manager.createBackup(passphrase)
+    override suspend fun createBackup(passphrase: CharArray?, selection: SeamBackupSelection): ByteArray =
+        manager.createBackup(passphrase, selection.toBackupSelection())
 
     override fun needsPassphrase(file: ByteArray): Boolean = manager.needsPassphrase(file)
 
     override fun inspectRestore(file: ByteArray, passphrase: CharArray?): Result<SeamBackupInspection> =
-        runCatching { SeamBackupInspection(manager.inspectRestore(file, passphrase).tailscaleNodeState) }
+        runCatching {
+            val i = manager.inspectRestore(file, passphrase)
+            SeamBackupInspection(i.tailscaleNodeState, i.linesInFile, i.parts.map { it.toSeam() })
+        }
 
-    override suspend fun restore(file: ByteArray, passphrase: CharArray?): Result<SeamRestoreSummary> =
-        runCatching { mirrorRestoreSummary(manager.restore(file, passphrase)) }
+    override suspend fun restore(file: ByteArray, passphrase: CharArray?, selection: SeamBackupSelection): Result<SeamRestoreSummary> =
+        runCatching { mirrorRestoreSummary(manager.restore(file, passphrase, selection.toBackupSelection())) }
 
     override fun restartServices(context: Context, restartTailscale: Boolean) {
         SettingsBackupManager.restartServices(context, EvenStevenApp.instance, restartTailscale)
@@ -60,3 +69,21 @@ object AppSeamBackup : BackupSeam {
     override fun typedSpamListsPresent(): Boolean =
         EvenStevenApp.instance.spamLists.lists.value.any { SpamListStore.isPrivate(it.offer.url) }
 }
+
+/** Field-by-field mirror onto the manager's selection (issue #1518). */
+fun SeamBackupSelection.toBackupSelection(): BackupSelection = BackupSelection(
+    favourites = favourites,
+    callHistory = callHistory,
+    settings = settings,
+    accounts = accounts,
+    secrets = secrets,
+    texts = texts,
+    pictures = pictures,
+    ring = ring,
+    spamLists = spamLists,
+    simNames = simNames,
+    tailscaleSignIn = tailscaleSignIn,
+)
+
+/** Part mirror onto the seam carrier (issue #1518 restore popup). */
+fun BackupPart.toSeam(): SeamBackupPart = SeamBackupPart.valueOf(name)

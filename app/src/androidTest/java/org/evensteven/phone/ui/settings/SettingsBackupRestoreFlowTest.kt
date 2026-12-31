@@ -109,6 +109,8 @@ class SettingsBackupRestoreFlowTest {
     fun backupSaveIsDisabledUntilPassphrasesMatch() {
         show(FakePicker(Uri.fromFile(target)))
         composeRule.onNodeWithTag(BackupTags.BACKUP_ROW).performClick()
+        composeRule.waitUntil(5_000) { nodeExists(BackupTags.CONTENTS_NEXT) }
+        composeRule.onNodeWithTag(BackupTags.CONTENTS_NEXT).performClick()
         composeRule.onNodeWithTag(BackupTags.SAVE).assertIsNotEnabled()
         composeRule.onNodeWithTag(BackupTags.PASSPHRASE).performTextInput(phrase)
         composeRule.onNodeWithTag(BackupTags.PASSPHRASE_CONFIRM).performTextInput("something else entirely")
@@ -117,9 +119,30 @@ class SettingsBackupRestoreFlowTest {
     }
 
     @Test
+    fun unsupportedFavouritesAndCallHistoryCannotBeSelected() {
+        show(FakePicker(Uri.fromFile(target)))
+        composeRule.onNodeWithTag(BackupTags.BACKUP_ROW).performClick()
+        composeRule.waitUntil(5_000) { nodeExists(BackupTags.CONTENTS_FAVOURITES) }
+        composeRule.onNodeWithTag(BackupTags.CONTENTS_FAVOURITES).assertIsNotEnabled()
+        composeRule.onNodeWithTag(BackupTags.CONTENTS_CALL_HISTORY).assertIsNotEnabled()
+        composeRule.onNodeWithTag(BackupTags.CANCEL).performClick()
+
+        target.writeBytes(SettingsBackupCodec.plain(
+            JSONObject().put("favourites", org.json.JSONArray()).put("callHistory", org.json.JSONArray()),
+        ))
+        composeRule.onNodeWithTag(BackupTags.RESTORE_ROW).performClick()
+        composeRule.waitUntil(10_000) { nodeExists(BackupTags.RESTORE_CONTENTS_FAVOURITES) }
+        composeRule.onNodeWithTag(BackupTags.RESTORE_CONTENTS_FAVOURITES).assertIsNotEnabled()
+        composeRule.onNodeWithTag(BackupTags.RESTORE_CONTENTS_CALL_HISTORY).assertIsNotEnabled()
+        composeRule.onNodeWithTag(BackupTags.CANCEL).performClick()
+    }
+
+    @Test
     fun fullCycle() {
         show(FakePicker(Uri.fromFile(target)))
         composeRule.onNodeWithTag(BackupTags.BACKUP_ROW).performClick()
+        composeRule.waitUntil(5_000) { nodeExists(BackupTags.CONTENTS_NEXT) }
+        composeRule.onNodeWithTag(BackupTags.CONTENTS_NEXT).performClick()
         composeRule.onNodeWithTag(BackupTags.PASSPHRASE).performTextInput(phrase)
         composeRule.onNodeWithTag(BackupTags.PASSPHRASE_CONFIRM).performTextInput(phrase)
         composeRule.onNodeWithTag(BackupTags.SAVE).assertIsEnabled().performClick()
@@ -149,8 +172,10 @@ class SettingsBackupRestoreFlowTest {
         composeRule.onNodeWithTag(BackupTags.RESTORE_PASSPHRASE).performTextReplacement(phrase)
         composeRule.onNodeWithTag(BackupTags.RESTORE_GO).performClick()
         // A test device that is really signed in to Built-in Tailscale gets the clash warning first.
-        composeRule.waitUntil(30_000) { nodeExists(BackupTags.RESULT) || nodeExists(BackupTags.RESTORE_ANYWAY) }
+        composeRule.waitUntil(30_000) { nodeExists(BackupTags.RESULT) || nodeExists(BackupTags.RESTORE_ANYWAY) || nodeExists(BackupTags.RESTORE_CONTENTS_GO) }
         if (nodeExists(BackupTags.RESTORE_ANYWAY)) composeRule.onNodeWithTag(BackupTags.RESTORE_ANYWAY).performClick()
+        composeRule.waitUntil(15_000) { nodeExists(BackupTags.RESULT) || nodeExists(BackupTags.RESTORE_CONTENTS_GO) }
+        if (nodeExists(BackupTags.RESTORE_CONTENTS_GO)) composeRule.onNodeWithTag(BackupTags.RESTORE_CONTENTS_GO).performClick()
         composeRule.waitUntil(30_000) { nodeExists(BackupTags.RESULT) }
         val line = app.sipAccountRepository.getAccount("flow-line")
         assertEquals(fakePass, line?.password)
@@ -207,6 +232,8 @@ class SettingsBackupRestoreFlowTest {
         composeRule.waitUntil(15_000) { nodeExists(BackupTags.RESTORE_PASSPHRASE) }
         composeRule.onNodeWithTag(BackupTags.RESTORE_PASSPHRASE).performTextInput(phrase)
         composeRule.onNodeWithTag(BackupTags.RESTORE_GO).performClick()
+        composeRule.waitUntil(15_000) { nodeExists(BackupTags.RESTORE_CONTENTS_GO) || nodeExists(BackupTags.RESTORE_ANYWAY) }
+        if (nodeExists(BackupTags.RESTORE_CONTENTS_GO)) composeRule.onNodeWithTag(BackupTags.RESTORE_CONTENTS_GO).performClick()
     }
 
     /** Signed-in node state in the real file format, with invented keys. */
