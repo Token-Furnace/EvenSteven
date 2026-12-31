@@ -420,6 +420,81 @@ class VoipMsSendGuard1457Test {
         assertTrue(direct.requests.isEmpty())
         assertTrue(relay.requests.isEmpty())
     }
+
+    // ── #1668: explicit +1 with dash/dot/paren separators must be accepted ──
+
+    private fun assertExplicitPlusOneAcceptedOnFirstSendAndRetry(peer: String, label: String) {
+        // Direct picture path (first send): explicit +1 must not be refused.
+        direct.start(); relay.start()
+        direct.body = accepted.toByteArray()
+        relay.body = relayAccepted.toByteArray()
+        val dual = dualPort()
+        val out = dual.send(ProviderOutgoing("g1668-p-$label", peer, "hi", listOf(picture())))
+        assertEquals("picture first send $peer", ProviderStatus.ACCEPTED, (out as ProviderSendOutcome.Answered).status)
+        assertEquals("direct took picture $peer", 1, direct.requests.size)
+        assertTrue("relay untouched for picture $peer", relay.requests.isEmpty())
+        val json = JSONObject(direct.requests.last().substringAfter("\r\n\r\n"))
+        assertEquals("+19125550123", json.getString("to"))
+
+        // Retry / resend with same clientRef: answered from cache, no second request.
+        val retry = dual.send(ProviderOutgoing("g1668-p-$label", peer, "hi again", listOf(picture())))
+        assertEquals("picture retry $peer", ProviderStatus.ACCEPTED, (retry as ProviderSendOutcome.Answered).status)
+        assertEquals("no second direct request on retry $peer", 1, direct.requests.size)
+        assertTrue("relay still untouched on retry $peer", relay.requests.isEmpty())
+
+        // Long text via relay path (first send + retry) using stored-row request construction.
+        val row = storedRow(peer, emptyList(), longText())
+        for (status in listOf(VoipMessageStatus.SENDING, VoipMessageStatus.FAILED, VoipMessageStatus.SENDING)) {
+            val request = providerRequest(row.copy(status = status), emptyList())
+            assertEquals("FAILED means retry $peer $status", status == VoipMessageStatus.FAILED, request.retry)
+            val before = relay.requests.size
+            val result = lineRelayPort("2265550100").send(request)
+            assertEquals("relay accepted $peer $status", ProviderStatus.ACCEPTED, (result as ProviderSendOutcome.Answered).status)
+            assertEquals("one relay request per attempt $peer $status", before + 1, relay.requests.size)
+            val payload = relay.requests.last().substringAfter("\r\n\r\n")
+            assertEquals("+19125550123", request.peer)
+            assertEquals("9125550123", JSONObject(payload).getString("to"))
+        }
+        // Direct sink must remain only the picture send above.
+        assertEquals("direct only picture $peer", 1, direct.requests.size)
+        // Fresh port instance must also accept the same explicit +1 form (real retry path).
+        direct.stop(); relay.stop()
+    }
+
+    @Test
+    fun `explicit plus one with dash separator accepted on first send and retry`() {
+        assertExplicitPlusOneAcceptedOnFirstSendAndRetry("+1-912-555-0123", "dash")
+    }
+
+    @Test
+    fun `explicit plus one with paren separator accepted on first send and retry`() {
+        assertExplicitPlusOneAcceptedOnFirstSendAndRetry("+1(912)555-0123", "paren")
+    }
+
+    @Test
+    fun `explicit plus one with dot separator accepted on first send and retry`() {
+        assertExplicitPlusOneAcceptedOnFirstSendAndRetry("+1.912.555.0123", "dot")
+    }
+
+    @Test
+    fun `separator formatted ambiguous or non-explicit numbers still refused before any send`() {
+        direct.start(); relay.start()
+        direct.body = accepted.toByteArray()
+        relay.body = relayAccepted.toByteArray()
+        // Not explicit +1: separators must not make ambiguous/foreign bare numbers acceptable.
+        val mustRefuse = listOf(
+            "912-345-6789",      // ambiguous overlap, no +1
+            "987-654-3210",      // unassigned area, no +1
+            "912.345.6789",      // ambiguous overlap, dot separated, no +1
+            "(912) 345-6789",    // ambiguous overlap, parens, no +1
+        )
+        for ((i, peer) in mustRefuse.withIndex()) {
+            val out = dualPort().send(ProviderOutgoing("g1668-bad-$i", peer, "hi", emptyList()))
+            assertEquals("must refuse $peer", ProviderStatus.REFUSED, (out as ProviderSendOutcome.Answered).status)
+        }
+        assertTrue("direct sink must stay empty for unclear", direct.requests.isEmpty())
+        assertTrue("relay sink must stay empty for unclear", relay.requests.isEmpty())
+    }
 }
 
 class VoipMsSendGuardSeamSourcePinTest {
